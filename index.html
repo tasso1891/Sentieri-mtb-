@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16352a">
+<title>Sentieri MTB – Alpi del Mare</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#16352a;--bg:#fff;--soft:#eef3ef;--line:#d5ded8;--acc:#e8590c;--ok:#2b9348}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#dfe7e1}
+#map{position:absolute;inset:0;bottom:calc(64px + env(safe-area-inset-bottom))}
+#top{position:absolute;z-index:1000;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
+#status{pointer-events:auto;background:rgba(255,255,255,.95);border-radius:22px;padding:8px 14px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.18);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status.busy{color:var(--acc)}
+.round{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--ink);flex:none}
+.round svg{width:22px;height:22px}
+#modechip{position:absolute;z-index:1000;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top));background:var(--acc);color:#fff;border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);display:none;white-space:nowrap}
+#modechip button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:12px;margin-left:8px;padding:3px 10px;font:inherit}
+nav{position:absolute;left:0;right:0;bottom:0;z-index:1001;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+nav button{background:none;border:0;color:#cfe0d6;font:600 12px Barlow,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
+nav button svg{width:22px;height:22px}
+nav button.on{color:#fff;background:rgba(255,255,255,.08)}
+nav button.rec{color:#ff6b6b}
+#sheet{position:absolute;z-index:1002;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));max-height:58%;background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.2);display:flex;flex-direction:column}
+#sheet[hidden]{display:none}
+@media(min-width:900px){#sheet{left:12px;right:auto;width:400px;top:70px;bottom:76px;max-height:none;border-radius:14px}}
+#sheet header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 6px}
+#sheet h2{margin:0;font-size:20px}
+#sheet .x{border:0;background:var(--soft);width:36px;height:36px;border-radius:50%;font-size:20px;color:var(--ink)}
+#body{overflow:auto;padding:4px 16px 16px}
+h3{font-size:15px;margin:16px 0 6px;text-transform:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;min-height:44px;padding:8px 14px;font:600 15px Barlow,sans-serif}
+.btn.p{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.a{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.d{color:#c92a2a}
+.btn:disabled{opacity:.45}
+label.chk{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}
+label.chk input{width:22px;height:22px;accent-color:var(--ink)}
+.sw{display:inline-block;width:26px;height:5px;border-radius:3px;flex:none}
+.sw.dash{background:repeating-linear-gradient(90deg,#555 0 6px,transparent 6px 11px)!important}
+select,input[type=text],textarea{width:100%;font:16px Barlow,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:80px}
+input[type=range]{width:100%}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.stats div{background:var(--soft);border-radius:10px;padding:8px 10px}
+.stats b{display:block;font-size:22px;white-space:nowrap}
+.stats span{font-size:12px;color:#4d6b5c}
+.item{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.item .t{flex:1}
+.item small{color:#4d6b5c;display:block}
+.item button{border:0;background:var(--soft);border-radius:8px;min-height:36px;padding:4px 10px;font:600 13px Barlow,sans-serif;color:var(--ink)}
+.muted{color:#4d6b5c;font-size:14px}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+#prof{width:100%;height:110px;display:block;margin-top:8px}
+.leaflet-popup-content{font:14px/1.4 Barlow,sans-serif;margin:12px 14px}
+.pop h4{margin:0 0 4px;font-size:16px}
+.pop table{border-collapse:collapse;margin:4px 0}
+.pop td{padding:1px 8px 1px 0;vertical-align:top}
+.pop td:first-child{color:#4d6b5c}
+.pop .warn{color:#c92a2a;font-weight:600}
+.pop .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pop .acts button,.pop .acts a{border:0;background:var(--ink);color:#fff;border-radius:8px;padding:7px 10px;font:600 13px Barlow,sans-serif;text-decoration:none}
+#toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90%;display:none}
+.me{width:18px;height:18px;border-radius:50%;background:#1971c2;border:3px solid #fff;box-shadow:0 0 0 2px rgba(25,113,194,.4)}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+  <div id="status">Sentieri MTB · Alpi del Mare</div>
+  <button class="round" id="locBtn" aria-label="La mia posizione"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</div>
+<div id="modechip"><span id="modetxt"></span><button id="modeoff">Fine</button></div>
+<section id="sheet" hidden><header><h2 id="stitle"></h2><button class="x" id="sclose" aria-label="Chiudi">×</button></header><div id="body"></div></section>
+<div id="toast"></div>
+<nav>
+  <button data-p="trails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20c4-2 4-8 9-8s5-6 9-8"/></svg>Sentieri</button>
+  <button data-p="maps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5"/></svg>Mappe</button>
+  <button data-p="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 2-9 10-10"/></svg>Giro</button>
+  <button data-p="rec" id="recNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Registra</button>
+  <button data-p="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Note</button>
+  <button data-p="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Altro</button>
+</nav>
+<input type="file" id="fileIn" accept=".gpx,.json,application/gpx+xml,application/json" hidden>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Il browser non permette di salvare i dati')}}};
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',3200)}
+function setStatus(m,busy){const s=$('#status');s.textContent=m;s.classList.toggle('busy',!!busy)}
+const km=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?2:1)+' km';
+const today=()=>new Date().toLocaleDateString('it-IT');
+
+/* ---------- MAPPA ---------- */
+const v0=store.get('mtb.view',[44.205,7.575,13]);
+const map=L.map('map',{zoomControl:false}).setView([v0[0],v0[1]],v0[2]);
+L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
+map.on('moveend',()=>{const c=map.getCenter();store.set('mtb.view',[c.lat,c.lng,map.getZoom()])});
+
+const BASE={
+  topo:{n:'Topografica (OpenTopoMap)',l:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)'})},
+  cyclo:{n:'Ciclistica (CyclOSM)',l:L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:20,subdomains:'abc',attribution:'© OpenStreetMap · CyclOSM'})},
+  sat:{n:'Satellite (Esri)',l:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Immagini © Esri'})},
+  osm:{n:'OpenStreetMap',l:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})}
+};
+const ign=(layer)=>L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER='+layer+'&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',{maxZoom:18,maxNativeZoom:15,opacity:.7,attribution:'© IGN – Géoplateforme'});
+const HIST={
+  em:{n:'Francia 1820–1866 · Carta dello Stato Maggiore',l:ign('GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40')},
+  f50:{n:'Francia anni ’50 · IGN 1:50.000',l:ign('GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950')},
+  igm:{n:'Italia · IGM 1:25.000 storica',l:L.tileLayer.wms('https://wms.pcn.minambiente.it/ogc?map=/ms_ogc/WMS_v1.3/raster/IGM_25000.map',{layers:'CB.IGM25000.32,CB.IGM25000.33',format:'image/png',transparent:true,version:'1.3.0',opacity:.7,attribution:'IGM · Geoportale Nazionale'})},
+  wm:{n:'Percorsi MTB segnalati (Waymarked Trails)',l:L.tileLayer('https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png',{maxZoom:18,attribution:'waymarkedtrails.org'})}
+};
+let baseKey=store.get('mtb.base','topo');if(!BASE[baseKey])baseKey='topo';
+BASE[baseKey].l.addTo(map);
+let histOn=store.get('mtb.hist',[]);let histOp=store.get('mtb.histop',.7);
+histOn.forEach(k=>HIST[k]&&HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map));
+
+/* ---------- SENTIERI (OpenStreetMap / Overpass) ---------- */
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function overpass(q){
+  let last;for(const u of OVERPASS){try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q)});if(r.ok)return await r.json();last=r.status}catch(e){last=e.message}}
+  throw new Error(last);
+}
+const GR={0:['S0 · facile','#2b9348'],1:['S1 · media','#1971c2'],2:['S2 · impegnativa','#e8590c'],3:['S3 · difficile','#c92a2a'],4:['S4–S5 · estrema','#212529'],na:['Sentiero senza grado MTB','#666'],track:['Carrareccia / strada militare','#8a5a2b']};
+const groups={};Object.keys(GR).forEach(k=>groups[k]=L.layerGroup());
+let gOn=store.get('mtb.grades',Object.keys(GR));
+gOn.forEach(k=>groups[k]&&groups[k].addTo(map));
+const seen=new Set();const ways=new Map();const loadedB=[];
+let auto=store.get('mtb.auto',true);
+function gradeOf(t){const s=t['mtb:scale'];if(s!=null&&s!==''){const n=parseInt(String(s),10);if(!isNaN(n))return n>=4?'4':String(n)}return t.highway==='track'?'track':'na'}
+function wayLen(ll){let d=0;for(let i=1;i<ll.length;i++)d+=map.distance(ll[i-1],ll[i]);return d}
+function drawWay(w){
+  const ll=w.geometry.map(p=>[p.lat,p.lon]);const g=gradeOf(w.tags||{});
+  const pl=L.polyline(ll,{color:GR[g][1],weight:g==='na'||g==='track'?3:4.5,opacity:.9,dashArray:g==='na'?'6 6':null});
+  pl.on('click',e=>{L.DomEvent.stop(e);if(mode==='plan'){addToRoute(ll);return}pl.bindPopup(wayPopup(w,ll),{maxWidth:280}).openPopup(e.latlng)});
+  pl.addTo(groups[g]);ways.set(w.id,{w,ll,pl});
+}
+const LBL={highway:'Tipo',sac_scale:'Scala CAI/SAC',surface:'Fondo',tracktype:'Tipo carrareccia',smoothness:'Scorrevolezza',incline:'Pendenza',trail_visibility:'Visibilità traccia','mtb:scale:uphill':'Salita MTB',ref:'Numero',operator:'Gestore'};
+function wayPopup(w,ll){
+  const t=w.tags||{};const g=gradeOf(t);
+  const rows=Object.entries(LBL).filter(([k])=>t[k]).map(([k,l])=>`<tr><td>${esc(l)}</td><td>${esc(t[k])}</td></tr>`).join('');
+  const no=t.bicycle==='no'||t.access==='no'||t.access==='private';
+  return `<div class="pop"><h4>${esc(t.name||GR[g][0])}</h4>
+  <table><tr><td>Grado MTB</td><td>${esc(t['mtb:scale']??'non indicato')}</td></tr><tr><td>Lunghezza</td><td>${km(wayLen(ll))}</td></tr>${rows}</table>
+  ${no?`<div class="warn">Accesso bici vietato o privato (${esc(t.bicycle==='no'?'bicycle=no':t.access)})</div>`:''}
+  <div class="acts"><button data-act="addway" data-id="${w.id}">Aggiungi al giro</button><button data-act="notehere" data-id="${w.id}">Nota qui</button><a href="https://www.openstreetmap.org/way/${w.id}" target="_blank" rel="noopener">Apri in OSM</a></div></div>`;
+}
+const inLoaded=b=>loadedB.some(x=>x.contains(b));
+let loading=false;
+async function loadTrails(force){
+  if(map.getZoom()<12){if(force)toast('Avvicinati (zoom 12 o più) per caricare i sentieri');return}
+  const b=map.getBounds().pad(.15);if(!force&&inLoaded(map.getBounds()))return;
+  if(loading)return;loading=true;
+  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(4)).join(',');
+  const q=`[out:json][timeout:50];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb}););out tags geom;`;
+  setStatus('Carico i sentieri…',true);
+  try{const j=await overpass(q);let n=0;for(const w of j.elements){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w);n++}
+    loadedB.push(b);setStatus(`${seen.size} tratti sulla mappa · +${n} in questa zona`)}
+  catch(e){setStatus('Sentieri non caricati');toast('Server dei sentieri occupato, riprova tra poco ('+e.message+')')}
+  loading=false;
+}
+let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=13)mt=setTimeout(()=>loadTrails(false),900)});
+
+/* ---------- PARCHI ---------- */
+const parks=L.layerGroup();const parkSeen=new Set();let parksOn=store.get('mtb.parks',true);if(parksOn)parks.addTo(map);
+async function loadParks(){
+  if(!parksOn||map.getZoom()<9)return;const b=map.getBounds().pad(.3);
+  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(3)).join(',');
+  try{const j=await overpass(`[out:json][timeout:40];(rel["boundary"~"^(national_park|protected_area)$"](${bb});rel["leisure"="nature_reserve"](${bb}););out tags geom;`);
+    for(const r of j.elements){if(parkSeen.has(r.id))continue;parkSeen.add(r.id);const nm=(r.tags&&r.tags.name)||'Area protetta';
+      const segs=(r.members||[]).filter(m=>m.type==='way'&&m.geometry&&m.role!=='inner').map(m=>m.geometry.map(p=>[p.lat,p.lon]));
+      if(!segs.length)continue;
+      L.polyline(segs,{color:'#9c36b5',weight:3,dashArray:'2 7',opacity:.85}).bindPopup(`<div class="pop"><h4>${esc(nm)}</h4><div>Confine di area protetta. Controlla il regolamento: in alcune zone (es. cuore del Parco del Mercantour) la bici è vietata.</div></div>`).addTo(parks)}}
+  catch(e){}
+}
+let pt;map.on('moveend',()=>{clearTimeout(pt);pt=setTimeout(loadParks,1500)});
+
+/* ---------- POSIZIONE / REGISTRAZIONE ---------- */
+let me=null,meAcc=null,watchId=null,follow=false,recording=false,rec=null,recLine=null,wake=null,lastPos=null;
+function startWatch(){
+  if(watchId!=null)return;if(!navigator.geolocation){toast('GPS non disponibile in questo browser');return}
+  watchId=navigator.geolocation.watchPosition(onPos,e=>toast('GPS: '+e.message),{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+}
+function onPos(p){
+  const ll=[p.coords.latitude,p.coords.longitude];lastPos=p;
+  if(!me){me=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),interactive:false}).addTo(map);meAcc=L.circle(ll,{radius:p.coords.accuracy,weight:1,color:'#1971c2',fillOpacity:.08,interactive:false}).addTo(map)}
+  me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(p.coords.accuracy);
+  if(follow){map.setView(ll,Math.max(map.getZoom(),15));follow=recording}
+  if(recording&&p.coords.accuracy<40){const pts=rec.pts;const prev=pts[pts.length-1];
+    if(!prev||map.distance(prev,ll)>6){pts.push([+ll[0].toFixed(6),+ll[1].toFixed(6),p.coords.altitude!=null?Math.round(p.coords.altitude):null,Date.now()]);
+      if(prev)rec.dist+=map.distance(prev,ll);recLine.addLatLng(ll);store.set('mtb.recDraft',rec);if(panel==='rec')renderPanel()}}
+}
+$('#locBtn').onclick=()=>{follow=true;startWatch();if(lastPos)onPos(lastPos)};
+async function startRec(){
+  startWatch();rec={name:'Uscita del '+today(),start:Date.now(),pts:[],dist:0};recording=true;follow=true;
+  recLine=L.polyline([],{color:'#1971c2',weight:5}).addTo(map);
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  $('#recNav').classList.add('rec');renderPanel();
+}
+function stopRec(){
+  recording=false;$('#recNav').classList.remove('rec');try{wake&&wake.release()}catch(e){}wake=null;
+  if(rec&&rec.pts.length>1){rec.end=Date.now();const tr=store.get('mtb.tracks',[]);tr.unshift(rec);store.set('mtb.tracks',tr);toast('Uscita salvata: '+km(rec.dist))}
+  else toast('Traccia troppo corta, non salvata');
+  try{localStorage.removeItem('mtb.recDraft')}catch(e){}
+  if(recLine){map.removeLayer(recLine);recLine=null}rec=null;renderPanel();
+}
+document.addEventListener('visibilitychange',async()=>{if(recording&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+
+/* ---------- GIRO (pianificazione) ---------- */
+let route=store.get('mtb.route',[]);let elev=null;
+const routeLine=L.polyline(route,{color:'#e8590c',weight:5,opacity:.95}).addTo(map);
+const routePts=L.layerGroup().addTo(map);
+function routeLen(){return wayLen(route)}
+function redrawRoute(){routeLine.setLatLngs(route);routePts.clearLayers();if(route.length){L.circleMarker(route[0],{radius:7,color:'#fff',fillColor:'#2b9348',fillOpacity:1,weight:2}).addTo(routePts);L.circleMarker(route[route.length-1],{radius:7,color:'#fff',fillColor:'#c92a2a',fillOpacity:1,weight:2}).addTo(routePts)}store.set('mtb.route',route);elev=null;if(panel==='plan')renderPanel()}
+let undo=[];
+function addToRoute(ll){
+  undo.push(route.length);
+  if(!route.length)route=ll.slice();
+  else{const end=route[route.length-1];const dA=map.distance(end,ll[0]),dB=map.distance(end,ll[ll.length-1]);route=route.concat(dB<dA?ll.slice().reverse():ll)}
+  redrawRoute();toast('Tratto aggiunto · giro '+km(routeLen()));
+}
+async function calcElev(){
+  if(route.length<2)return;const tot=routeLen();const N=Math.min(100,Math.max(2,Math.round(tot/50)));
+  const cum=[0];for(let i=1;i<route.length;i++)cum.push(cum[i-1]+map.distance(route[i-1],route[i]));
+  const samp=[];for(let k=0;k<N;k++){const d=tot*k/(N-1);let i=1;while(i<cum.length-1&&cum[i]<d)i++;const f=cum[i]===cum[i-1]?0:(d-cum[i-1])/(cum[i]-cum[i-1]);samp.push([route[i-1][0]+(route[i][0]-route[i-1][0])*f,route[i-1][1]+(route[i][1]-route[i-1][1])*f,d])}
+  setStatus('Calcolo il dislivello…',true);
+  try{const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+samp.map(s=>s[0].toFixed(5)).join(',')+'&longitude='+samp.map(s=>s[1].toFixed(5)).join(','));const j=await r.json();
+    const e=j.elevation;let up=0,dn=0;for(let i=1;i<e.length;i++){const d=e[i]-e[i-1];if(d>0)up+=d;else dn-=d}
+    elev={e,d:samp.map(s=>s[2]),up,dn,min:Math.min(...e),max:Math.max(...e)};setStatus('Dislivello calcolato')}
+  catch(e){toast('Dislivello non disponibile ora');setStatus('Sentieri MTB · Alpi del Mare')}
+  renderPanel();
+}
+function profileSvg(){
+  if(!elev)return'';const W=360,H=110,p=4;const {e,d,min,max}=elev;const tot=d[d.length-1]||1;const rg=Math.max(20,max-min);
+  const pts=e.map((v,i)=>`${(p+(W-2*p)*d[i]/tot).toFixed(1)},${(H-18-(H-30)*(v-min)/rg).toFixed(1)}`).join(' ');
+  return `<svg id="prof" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="${p},${H-18} ${pts} ${W-p},${H-18}" fill="#e8590c" fill-opacity=".18"/><polyline points="${pts}" fill="none" stroke="#e8590c" stroke-width="2"/><text x="${p}" y="${H-4}" font-size="11" fill="#4d6b5c">${Math.round(min)} m</text><text x="${W-p}" y="${H-4}" font-size="11" fill="#4d6b5c" text-anchor="end">max ${Math.round(max)} m</text></svg>`;
+}
+
+/* ---------- NOTE ---------- */
+const ST={explore:['Da esplorare (mappe vecchie)','#1971c2'],ok:['Percorribile','#2b9348'],check:['Da verificare','#f59f00'],broken:['Franato / interrotto','#c92a2a'],nobike:['Vietato alle bici','#9c36b5']};
+let notes=store.get('mtb.notes',[]);const noteLayer=L.layerGroup().addTo(map);
+function drawNotes(){noteLayer.clearLayers();notes.forEach(n=>{L.circleMarker([n.lat,n.lng],{radius:9,color:'#fff',weight:2,fillColor:(ST[n.st]||ST.check)[1],fillOpacity:1}).on('click',e=>{L.DomEvent.stop(e);openNote(n.id)}).addTo(noteLayer)})}
+drawNotes();
+let draftNote=null;
+function openNote(id,ll){
+  draftNote=id?{...notes.find(n=>n.id===id)}:{id:'n'+Date.now(),lat:ll[0],lng:ll[1],st:'explore',txt:'',date:today()};
+  openPanel('note');
+}
+
+/* ---------- TRACCE SALVATE / GPX ---------- */
+const shown=L.layerGroup().addTo(map);
+function gpx(name,pts){
+  const tp=pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}">${p[2]!=null?`<ele>${p[2]}</ele>`:''}${p[3]?`<time>${new Date(p[3]).toISOString()}</time>`:''}</trkpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Sentieri MTB" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(name)}</name><trkseg>${tp}</trkseg></trk></gpx>`;
+}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+const fname=s=>s.replace(/[^\w\-àèéìòù ]+/gi,'').trim().replace(/\s+/g,'_')||'giro';
+function showTrack(t,color){shown.clearLayers();const ll=t.pts.map(p=>[p[0],p[1]]);const l=L.polyline(ll,{color:color||'#1971c2',weight:5}).addTo(shown);map.fitBounds(l.getBounds(),{padding:[30,30]});closePanel()}
+let fileMode='gpx';
+$('#fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();e.target.value='';
+  try{if(fileMode==='json'){const d=JSON.parse(txt);const mergeBy=(a,b,k)=>{const ids=new Set(a.map(x=>x[k]));return a.concat((b||[]).filter(x=>!ids.has(x[k])))};
+      notes=mergeBy(notes,d.notes,'id');store.set('mtb.notes',notes);store.set('mtb.tracks',mergeBy(store.get('mtb.tracks',[]),d.tracks,'start'));store.set('mtb.routes',mergeBy(store.get('mtb.routes',[]),d.routes,'id'));drawNotes();toast('Backup importato');renderPanel();return}
+    const x=new DOMParser().parseFromString(txt,'application/xml');const nodes=[...x.querySelectorAll('trkpt,rtept')];
+    if(!nodes.length)throw new Error('nessun punto');
+    const pts=nodes.map(n=>{const el=n.querySelector('ele'),tm=n.querySelector('time');return[+n.getAttribute('lat'),+n.getAttribute('lon'),el?Math.round(+el.textContent):null,tm?Date.parse(tm.textContent)||null:null]});
+    const nm=(x.querySelector('trk>name,rte>name,metadata>name')||{}).textContent||f.name.replace(/\.gpx$/i,'');
+    const t={name:nm,start:Date.now(),pts,dist:wayLen(pts.map(p=>[p[0],p[1]])),imported:true};const tr=store.get('mtb.tracks',[]);tr.unshift(t);store.set('mtb.tracks',tr);showTrack(t,'#5f3dc4');toast('Traccia importata: '+km(t.dist))}
+  catch(err){toast('File non leggibile: '+err.message)}};
+
+/* ---------- PANNELLI ---------- */
+let panel=null,mode=null;
+function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';return}
+  $('#modetxt').textContent=m==='plan'?'Tocca la mappa o un sentiero per costruire il giro':'Tocca la mappa dove mettere la nota';c.style.display='block'}
+$('#modeoff').onclick=()=>setMode(null);
+map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode==='plan'){undo.push(route.length);route.push(ll);redrawRoute()}else if(mode==='note'){setMode(null);openNote(null,ll)}});
+const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Registra uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
+function openPanel(p){panel=p;$('#sheet').hidden=false;$('#stitle').textContent=TITLES[p];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderPanel()}
+function closePanel(){panel=null;$('#sheet').hidden=true;document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'))}
+$('#sclose').onclick=closePanel;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(panel===b.dataset.p)closePanel();else{openPanel(b.dataset.p);if(b.dataset.p==='plan')setMode('plan')}});
+const VALLEYS=[['Limone Piemonte',44.202,7.576,13],['Colle di Tenda e forti',44.150,7.565,14],['Valle Roya · Tenda',44.087,7.594,13],['Valle Roya · Saorge / Breil',43.960,7.535,13],['Valle Vermenagna · Vernante',44.245,7.534,13],['Valle Gesso · Valdieri',44.280,7.398,13],['Valle Stura · Vinadio',44.307,7.175,13],['Valle Grana · Castelmagno',44.405,7.212,13],['Valle Maira · Dronero',44.466,7.365,13],['Valle Maira · Acceglio',44.475,6.990,13]];
+
+function renderPanel(){
+  const B=$('#body');let h='';
+  if(panel==='trails'){
+    h=`<div class="row"><button class="btn p" data-act="load">Carica sentieri in questa zona</button></div>
+    <label class="chk"><input type="checkbox" id="autoChk" ${auto?'checked':''}> Carica in automatico quando sposti la mappa</label>
+    <p class="muted">${seen.size} tratti caricati. Dati di OpenStreetMap: tocca un sentiero per i dettagli.</p>
+    <h3>Mostra per difficoltà</h3>`+Object.entries(GR).map(([k,[n,c]])=>`<label class="chk"><input type="checkbox" data-g="${k}" ${gOn.includes(k)?'checked':''}><span class="sw ${k==='na'?'dash':''}" style="background:${c}"></span>${n}</label>`).join('')+
+    `<p class="muted">Molti vecchi sentieri non hanno ancora il grado MTB: sono quelli tratteggiati grigi, i più interessanti da esplorare.</p>`;
+  }
+  else if(panel==='maps'){
+    h=`<h3>Mappa di base</h3>`+Object.entries(BASE).map(([k,o])=>`<label class="chk"><input type="radio" name="base" data-b="${k}" ${k===baseKey?'checked':''}>${o.n}</label>`).join('')+
+    `<h3>Mappe storiche e strati</h3>`+Object.entries(HIST).map(([k,o])=>`<label class="chk"><input type="checkbox" data-h="${k}" ${histOn.includes(k)?'checked':''}>${o.n}</label>`).join('')+
+    `<h3>Trasparenza mappe storiche</h3><input type="range" id="opR" min="0.2" max="1" step="0.05" value="${histOp}">
+    <label class="chk"><input type="checkbox" id="parkChk" ${parksOn?'checked':''}><span class="sw dash" style="background:#9c36b5"></span>Confini di parchi e aree protette</label>
+    <p class="muted">Trucco: metti la carta storica sopra il satellite e abbassa la trasparenza. Le mulattiere disegnate un tempo e assenti oggi dalla mappa sono i sentieri da andare a cercare: segnale con una nota “Da esplorare”. La carta francese copre la Valle Roya bassa; la parte alta (Tenda, Briga) era italiana fino al 1947 e sta sulla carta IGM.</p>`;
+  }
+  else if(panel==='plan'){
+    const L0=routeLen();
+    h=`<p class="muted">Tocca un sentiero per aggiungerlo intero, oppure tocca la mappa per aggiungere punti a mano.</p>
+    <div class="stats"><div><b>${km(L0)}</b><span>distanza</span></div><div><b>${elev?'+'+Math.round(elev.up)+' m':'–'}</b><span>salita</span></div><div><b>${elev?'−'+Math.round(elev.dn)+' m':'–'}</b><span>discesa</span></div></div>
+    ${profileSvg()}
+    <div class="row"><button class="btn" data-act="undo" ${undo.length?'':'disabled'}>Annulla</button><button class="btn" data-act="elev" ${route.length>1?'':'disabled'}>Calcola dislivello</button><button class="btn d" data-act="clear" ${route.length?'':'disabled'}>Svuota</button></div>
+    <h3>Salva il giro</h3><input type="text" id="rname" placeholder="Nome del giro, es. Anello forti del Tenda">
+    <div class="row"><button class="btn p" data-act="saveroute" ${route.length>1?'':'disabled'}>Salva</button><button class="btn" data-act="gpxroute" ${route.length>1?'':'disabled'}>Esporta GPX</button></div>
+    <h3>Giri salvati</h3>`+(store.get('mtb.routes',[]).map(r=>`<div class="item"><div class="t">${esc(r.name)}<small>${km(wayLen(r.pts))}${r.up?' · +'+r.up+' m':''} · ${esc(r.date)}</small></div><button data-act="loadroute" data-id="${esc(r.id)}">Apri</button><button data-act="delroute" data-id="${esc(r.id)}">Elimina</button></div>`).join('')||'<p class="muted">Nessun giro salvato.</p>');
+  }
+  else if(panel==='rec'){
+    if(recording){const s=(Date.now()-rec.start)/1000;const hh=Math.floor(s/3600),mm=Math.floor(s%3600/60);
+      h=`<div class="stats"><div><b>${km(rec.dist)}</b><span>percorsi</span></div><div><b>${hh}:${String(mm).padStart(2,'0')}</b><span>tempo</span></div><div><b>${rec.pts.length}</b><span>punti GPS</span></div></div>
+      <button class="btn a" data-act="stoprec" style="width:100%">Ferma e salva</button>
+      <p class="muted">Tieni l’app aperta: se il browser va in secondo piano o lo schermo si spegne, il telefono può sospendere il GPS.</p>`}
+    else h=`<button class="btn p" data-act="startrec" style="width:100%">Inizia a registrare</button>
+      <p class="muted">Registra la traccia mentre esplori: alla fine la salvi e la puoi esportare in GPX per Strava, Komoot o un GPS.</p>`;
+    h+=`<h3>Uscite e tracce</h3><div class="row"><button class="btn" data-act="importgpx">Importa GPX</button></div>`+
+      (store.get('mtb.tracks',[]).map((t,i)=>`<div class="item"><div class="t">${esc(t.name)}<small>${km(t.dist||0)} · ${new Date(t.start).toLocaleDateString('it-IT')}${t.imported?' · importata':''}</small></div><button data-act="showtr" data-i="${i}">Vedi</button><button data-act="gpxtr" data-i="${i}">GPX</button><button data-act="deltr" data-i="${i}">Elimina</button></div>`).join('')||'<p class="muted">Ancora nessuna uscita.</p>');
+  }
+  else if(panel==='notes'){
+    h=`<button class="btn p" data-act="newnote" style="width:100%">Aggiungi una nota sulla mappa</button>
+    <div class="row">${Object.values(ST).map(([n,c])=>`<span class="row" style="margin:0 8px 0 0"><span class="dot" style="background:${c}"></span><span class="muted">${n}</span></span>`).join('')}</div>`+
+    (notes.slice().reverse().map(n=>`<div class="item"><span class="dot" style="background:${(ST[n.st]||ST.check)[1]}"></span><div class="t">${esc(n.txt||'(senza testo)')}<small>${esc((ST[n.st]||ST.check)[0])} · ${esc(n.date)}</small></div><button data-act="gonote" data-id="${esc(n.id)}">Vai</button></div>`).join('')||'<p class="muted">Nessuna nota. Segna frane, sentieri chiusi, passaggi belli o tracce trovate sulle mappe vecchie.</p>');
+  }
+  else if(panel==='note'&&draftNote){
+    h=`<label class="muted">Stato</label><select id="nst">${Object.entries(ST).map(([k,[n]])=>`<option value="${k}" ${k===draftNote.st?'selected':''}>${n}</option>`).join('')}</select>
+    <label class="muted" style="display:block;margin-top:10px">Nota</label><textarea id="ntxt" placeholder="Es. mulattiera sulla carta del 1880, da verificare se esiste ancora"></textarea>
+    <p class="muted">${draftNote.lat.toFixed(5)}, ${draftNote.lng.toFixed(5)} · ${esc(draftNote.date)}</p>
+    <div class="row"><button class="btn p" data-act="savenote">Salva nota</button>${notes.some(n=>n.id===draftNote.id)?'<button class="btn d" data-act="delnote">Elimina</button>':''}</div>`;
+  }
+  else if(panel==='more'){
+    h=`<h3>Vai alla valle</h3><select id="valSel"><option value="">Scegli…</option>${VALLEYS.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('')}</select>
+    <h3>Telefono ↔ computer</h3><p class="muted">I dati (note, giri, uscite) restano in questo browser. Per averli anche sull’altro dispositivo esporta il backup e importalo di là.</p>
+    <div class="row"><button class="btn" data-act="backup">Esporta backup</button><button class="btn" data-act="restore">Importa backup</button></div>
+    <h3>Da dove vengono i dati</h3><p class="muted">Sentieri: OpenStreetMap (Overpass). Mappe storiche: IGN Géoplateforme (Francia) e IGM tramite Geoportale Nazionale (Italia). Quote: Open-Meteo. Un sentiero sulla mappa non garantisce che sia percorribile o aperto alle bici: verifica sempre sul posto.</p>`;
+  }
+  B.innerHTML=h;
+  if(panel==='note'&&draftNote)$('#ntxt').value=draftNote.txt||'';
+}
+
+$('#body').addEventListener('change',e=>{const t=e.target;
+  if(t.id==='autoChk'){auto=t.checked;store.set('mtb.auto',auto);if(auto)loadTrails(false)}
+  else if(t.dataset.g){const k=t.dataset.g;if(t.checked){gOn.push(k);groups[k].addTo(map)}else{gOn=gOn.filter(x=>x!==k);map.removeLayer(groups[k])}store.set('mtb.grades',gOn)}
+  else if(t.dataset.b){map.removeLayer(BASE[baseKey].l);baseKey=t.dataset.b;BASE[baseKey].l.addTo(map).bringToBack();store.set('mtb.base',baseKey)}
+  else if(t.dataset.h){const k=t.dataset.h;if(t.checked){histOn.push(k);HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map)}else{histOn=histOn.filter(x=>x!==k);map.removeLayer(HIST[k].l)}store.set('mtb.hist',histOn)}
+  else if(t.id==='parkChk'){parksOn=t.checked;store.set('mtb.parks',parksOn);if(parksOn){parks.addTo(map);loadParks()}else map.removeLayer(parks)}
+  else if(t.id==='valSel'&&t.value!==''){const v=VALLEYS[+t.value];map.setView([v[1],v[2]],v[3]);closePanel()}
+});
+$('#body').addEventListener('input',e=>{if(e.target.id==='opR'){histOp=+e.target.value;store.set('mtb.histop',histOp);histOn.forEach(k=>k!=='wm'&&HIST[k].l.setOpacity(histOp))}});
+
+function act(a,el){
+  const id=el.dataset.id,i=+el.dataset.i;
+  if(a==='load')loadTrails(true);
+  else if(a==='addway'){const w=ways.get(+id);if(w){addToRoute(w.ll);map.closePopup()}}
+  else if(a==='notehere'){const w=ways.get(+id);if(w){map.closePopup();openNote(null,w.ll[Math.floor(w.ll.length/2)])}}
+  else if(a==='undo'){const n=undo.pop();if(n!=null){route=route.slice(0,n);redrawRoute()}}
+  else if(a==='clear'){route=[];undo=[];redrawRoute()}
+  else if(a==='elev')calcElev();
+  else if(a==='saveroute'){const nm=($('#rname').value||'').trim()||'Giro del '+today();const rs=store.get('mtb.routes',[]);rs.unshift({id:'r'+Date.now(),name:nm,pts:route,date:today(),up:elev?Math.round(elev.up):null});store.set('mtb.routes',rs);toast('Giro salvato');renderPanel()}
+  else if(a==='gpxroute')download(fname(($('#rname').value||'giro'))+'.gpx',gpx($('#rname').value||'Giro',route.map(p=>[p[0],p[1],null,null])),'application/gpx+xml');
+  else if(a==='loadroute'){const r=store.get('mtb.routes',[]).find(x=>x.id===id);if(r){route=r.pts.slice();undo=[];redrawRoute();map.fitBounds(routeLine.getBounds(),{padding:[30,30]})}}
+  else if(a==='delroute'){store.set('mtb.routes',store.get('mtb.routes',[]).filter(x=>x.id!==id));renderPanel()}
+  else if(a==='startrec')startRec();
+  else if(a==='stoprec')stopRec();
+  else if(a==='importgpx'){fileMode='gpx';$('#fileIn').click()}
+  else if(a==='showtr'){const t=store.get('mtb.tracks',[])[i];if(t)showTrack(t)}
+  else if(a==='gpxtr'){const t=store.get('mtb.tracks',[])[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
+  else if(a==='deltr'){const tr=store.get('mtb.tracks',[]);tr.splice(i,1);store.set('mtb.tracks',tr);shown.clearLayers();renderPanel()}
+  else if(a==='newnote'){closePanel();setMode('note')}
+  else if(a==='gonote'){const n=notes.find(x=>x.id===id);if(n){map.setView([n.lat,n.lng],16);openNote(n.id)}}
+  else if(a==='savenote'){draftNote.st=$('#nst').value;draftNote.txt=$('#ntxt').value.trim();const k=notes.findIndex(n=>n.id===draftNote.id);if(k>=0)notes[k]=draftNote;else notes.push(draftNote);store.set('mtb.notes',notes);drawNotes();toast('Nota salvata');openPanel('notes')}
+  else if(a==='delnote'){notes=notes.filter(n=>n.id!==draftNote.id);store.set('mtb.notes',notes);drawNotes();openPanel('notes')}
+  else if(a==='backup')download('sentieri-mtb-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({notes,routes:store.get('mtb.routes',[]),tracks:store.get('mtb.tracks',[])}),'application/json');
+  else if(a==='restore'){fileMode='json';$('#fileIn').click()}
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el){e.preventDefault();act(el.dataset.act,el)}});
+
+/* ---------- AVVIO ---------- */
+redrawRoute();
+const draft=store.get('mtb.recDraft',null);
+if(draft&&draft.pts&&draft.pts.length>1){const tr=store.get('mtb.tracks',[]);draft.name+=' (recuperata)';draft.end=draft.pts[draft.pts.length-1][3];tr.unshift(draft);store.set('mtb.tracks',tr);try{localStorage.removeItem('mtb.recDraft')}catch(e){}toast('Ho recuperato un’uscita interrotta')}
+setTimeout(()=>{if(auto)loadTrails(false);loadParks()},600);
+setInterval(()=>{if(recording&&panel==='rec')renderPanel()},30000);
+}
+</script>
+</body>
+</html>

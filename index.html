@@ -116,12 +116,21 @@ const ign=(layer)=>L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=
 const HIST={
   em:{n:'Francia 1820–1866 · Carta dello Stato Maggiore',l:ign('GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40')},
   f50:{n:'Francia anni ’50 · IGN 1:50.000',l:ign('GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950')},
-  igm:{n:'Italia · IGM 1:25.000 storica',l:L.tileLayer.wms('https://wms.pcn.minambiente.it/ogc?map=/ms_ogc/WMS_v1.3/raster/IGM_25000.map',{layers:'CB.IGM25000.32,CB.IGM25000.33',format:'image/png',transparent:true,version:'1.3.0',opacity:.7,attribution:'IGM · Geoportale Nazionale'})},
+  igm:{n:'Piemonte · IGM 1:25.000 del 1922–1934',l:L.tileLayer.wms('https://geomap.reteunitaria.piemonte.it/mapproxy/service?',{layers:'pvto_igm25_1934',format:'image/png',transparent:true,version:'1.1.1',maxZoom:18,opacity:.7,attribution:'IGM storica · Regione Piemonte (CC BY)'})},
   wm:{n:'Percorsi MTB segnalati (Waymarked Trails)',l:L.tileLayer('https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png',{maxZoom:18,attribution:'waymarkedtrails.org'})}
 };
 let baseKey=store.get('mtb.base','topo');if(!BASE[baseKey])baseKey='topo';
 BASE[baseKey].l.addTo(map);
 let histOn=store.get('mtb.hist',[]);let histOp=store.get('mtb.histop',.7);
+/* allineamento manuale delle carte storiche (spostamento in metri est/nord) */
+let offs=store.get('mtb.offs',{});
+function applyOffsets(){
+  const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/Math.pow(2,map.getZoom()+8);
+  Object.keys(HIST).forEach(k=>{const c=HIST[k].l.getContainer&&HIST[k].l.getContainer();if(!c)return;const o=offs[k]||[0,0];
+    c.style.transform=(o[0]||o[1])?`translate(${(o[0]/mpp).toFixed(1)}px,${(-o[1]/mpp).toFixed(1)}px)`:''});
+}
+Object.values(HIST).forEach(h=>h.l.on('add',()=>setTimeout(applyOffsets,0)));
+map.on('zoomend',applyOffsets);
 histOn.forEach(k=>HIST[k]&&HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map));
 
 /* ---------- SENTIERI (OpenStreetMap / Overpass) ---------- */
@@ -289,6 +298,21 @@ $('#sclose').onclick=closePanel;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(panel===b.dataset.p)closePanel();else{openPanel(b.dataset.p);if(b.dataset.p==='plan')setMode('plan')}});
 const VALLEYS=[['Limone Piemonte',44.202,7.576,13],['Colle di Tenda e forti',44.150,7.565,14],['Valle Roya · Tenda',44.087,7.594,13],['Valle Roya · Saorge / Breil',43.960,7.535,13],['Valle Vermenagna · Vernante',44.245,7.534,13],['Valle Gesso · Valdieri',44.280,7.398,13],['Valle Stura · Vinadio',44.307,7.175,13],['Valle Grana · Castelmagno',44.405,7.212,13],['Valle Maira · Dronero',44.466,7.365,13],['Valle Maira · Acceglio',44.475,6.990,13]];
 
+let alignKey=null,alignStep=20;
+function alignHtml(){
+  const act=histOn.filter(k=>k!=='wm');
+  if(!act.length)return `<h3>Allinea carta storica</h3><p class="muted">Accendi una carta storica per poterla allineare.</p>`;
+  if(!act.includes(alignKey))alignKey=act[0];
+  const o=offs[alignKey]||[0,0];
+  const arrow=(dx,dy,t)=>`<button class="btn" data-act="nudge" data-dx="${dx}" data-dy="${dy}" aria-label="Sposta">${t}</button>`;
+  return `<h3>Allinea carta storica</h3>
+  <p class="muted">Le carte vecchie sono spesso spostate di qualche decina di metri. Scegli un punto sicuro (chiesa, forte, ponte, colle), poi sposta la carta finché coincide con la mappa sotto.</p>
+  <select id="alignSel">${act.map(k=>`<option value="${k}" ${k===alignKey?'selected':''}>${esc(HIST[k].n)}</option>`).join('')}</select>
+  <div style="display:grid;grid-template-columns:repeat(3,56px);gap:6px;justify-content:center;margin:10px 0">
+    <span></span>${arrow(0,1,'↑')}<span></span>${arrow(-1,0,'←')}<button class="btn" data-act="nudge0" aria-label="Azzera">0</button>${arrow(1,0,'→')}<span></span>${arrow(0,-1,'↓')}<span></span></div>
+  <div class="row" style="justify-content:center">${[5,20,100].map(s=>`<button class="btn ${s===alignStep?'p':''}" data-act="step" data-s="${s}">${s} m</button>`).join('')}</div>
+  <p class="muted" style="text-align:center">Spostamento: ${o[0]>=0?'est':'ovest'} ${Math.abs(o[0])} m · ${o[1]>=0?'nord':'sud'} ${Math.abs(o[1])} m</p>`;
+}
 function renderPanel(){
   const B=$('#body');let h='';
   if(panel==='trails'){
@@ -303,7 +327,8 @@ function renderPanel(){
     `<h3>Mappe storiche e strati</h3>`+Object.entries(HIST).map(([k,o])=>`<label class="chk"><input type="checkbox" data-h="${k}" ${histOn.includes(k)?'checked':''}>${o.n}</label>`).join('')+
     `<h3>Trasparenza mappe storiche</h3><input type="range" id="opR" min="0.2" max="1" step="0.05" value="${histOp}">
     <label class="chk"><input type="checkbox" id="parkChk" ${parksOn?'checked':''}><span class="sw dash" style="background:#9c36b5"></span>Confini di parchi e aree protette</label>
-    <p class="muted">Trucco: metti la carta storica sopra il satellite e abbassa la trasparenza. Le mulattiere disegnate un tempo e assenti oggi dalla mappa sono i sentieri da andare a cercare: segnale con una nota “Da esplorare”. La carta francese copre la Valle Roya bassa; la parte alta (Tenda, Briga) era italiana fino al 1947 e sta sulla carta IGM.</p>`;
+    ${alignHtml()}
+    <p class="muted">Trucco: metti la carta storica sopra il satellite e abbassa la trasparenza. Le mulattiere disegnate un tempo e assenti oggi dalla mappa sono i sentieri da andare a cercare: segnale con una nota “Da esplorare”. Le carte francesi coprono la Valle Roya; la IGM del Piemonte copre le valli italiane, da Limone alla Maira.</p>`;
   }
   else if(panel==='plan'){
     const L0=routeLen();
@@ -350,7 +375,8 @@ $('#body').addEventListener('change',e=>{const t=e.target;
   if(t.id==='autoChk'){auto=t.checked;store.set('mtb.auto',auto);if(auto)loadTrails(false)}
   else if(t.dataset.g){const k=t.dataset.g;if(t.checked){gOn.push(k);groups[k].addTo(map)}else{gOn=gOn.filter(x=>x!==k);map.removeLayer(groups[k])}store.set('mtb.grades',gOn)}
   else if(t.dataset.b){map.removeLayer(BASE[baseKey].l);baseKey=t.dataset.b;BASE[baseKey].l.addTo(map).bringToBack();store.set('mtb.base',baseKey)}
-  else if(t.dataset.h){const k=t.dataset.h;if(t.checked){histOn.push(k);HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map)}else{histOn=histOn.filter(x=>x!==k);map.removeLayer(HIST[k].l)}store.set('mtb.hist',histOn)}
+  else if(t.dataset.h){const k=t.dataset.h;if(t.checked){histOn.push(k);HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map)}else{histOn=histOn.filter(x=>x!==k);map.removeLayer(HIST[k].l)}store.set('mtb.hist',histOn);renderPanel()}
+  else if(t.id==='alignSel'){alignKey=t.value;renderPanel()}
   else if(t.id==='parkChk'){parksOn=t.checked;store.set('mtb.parks',parksOn);if(parksOn){parks.addTo(map);loadParks()}else map.removeLayer(parks)}
   else if(t.id==='valSel'&&t.value!==''){const v=VALLEYS[+t.value];map.setView([v[1],v[2]],v[3]);closePanel()}
 });
@@ -359,6 +385,10 @@ $('#body').addEventListener('input',e=>{if(e.target.id==='opR'){histOp=+e.target
 function act(a,el){
   const id=el.dataset.id,i=+el.dataset.i;
   if(a==='load')loadTrails(true);
+  else if(a==='nudge'||a==='nudge0'){if(!alignKey)return;const o=offs[alignKey]||[0,0];
+    offs[alignKey]=a==='nudge0'?[0,0]:[o[0]+(+el.dataset.dx)*alignStep,o[1]+(+el.dataset.dy)*alignStep];
+    store.set('mtb.offs',offs);applyOffsets();const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
+  else if(a==='step'){alignStep=+el.dataset.s;const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
   else if(a==='addway'){const w=ways.get(+id);if(w){addToRoute(w.ll);map.closePopup()}}
   else if(a==='notehere'){const w=ways.get(+id);if(w){map.closePopup();openNote(null,w.ll[Math.floor(w.ll.length/2)])}}
   else if(a==='undo'){const n=undo.pop();if(n!=null){route=route.slice(0,n);redrawRoute()}}

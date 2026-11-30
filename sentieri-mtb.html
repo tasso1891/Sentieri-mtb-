@@ -164,18 +164,20 @@ function wayPopup(w,ll){
   <div class="acts"><button data-act="addway" data-id="${w.id}">Aggiungi al giro</button><button data-act="notehere" data-id="${w.id}">Nota qui</button><a href="https://www.openstreetmap.org/way/${w.id}" target="_blank" rel="noopener">Apri in OSM</a></div></div>`;
 }
 const inLoaded=b=>loadedB.some(x=>x.contains(b));
-let loading=false;
-async function loadTrails(force){
-  if(map.getZoom()<12){if(force)toast('Avvicinati (zoom 12 o più) per caricare i sentieri');return}
-  const b=map.getBounds().pad(.15);if(!force&&inLoaded(map.getBounds()))return;
-  if(loading)return;loading=true;
+let loading=null;
+async function loadTrails(force,area){
+  if(!area&&map.getZoom()<12){if(force)toast('Avvicinati (zoom 12 o più) per caricare i sentieri');return}
+  if(loading){await loading;if(!area)return}
+  if(inLoaded(area||map.getBounds()))return;
+  loading=doLoad(area?area.pad(.05):map.getBounds().pad(.15));await loading;loading=null;
+}
+async function doLoad(b){
   const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(4)).join(',');
   const q=`[out:json][timeout:50];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb}););out tags geom;`;
   setStatus('Carico i sentieri…',true);
   try{const j=await overpass(q);let n=0;for(const w of j.elements){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w);n++}
     loadedB.push(b);setStatus(`${seen.size} tratti sulla mappa · +${n} in questa zona`)}
   catch(e){setStatus('Sentieri non caricati');toast('Server dei sentieri occupato, riprova tra poco ('+e.message+')')}
-  loading=false;
 }
 let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=13)mt=setTimeout(()=>loadTrails(false),900)});
 
@@ -206,7 +208,9 @@ function onPos(p){
   if(follow){map.setView(ll,Math.max(map.getZoom(),15));follow=recording}
   if(recording&&p.coords.accuracy<40){const pts=rec.pts;const prev=pts[pts.length-1];
     if(!prev||map.distance(prev,ll)>6){pts.push([+ll[0].toFixed(6),+ll[1].toFixed(6),p.coords.altitude!=null?Math.round(p.coords.altitude):null,Date.now()]);
-      if(prev)rec.dist+=map.distance(prev,ll);recLine.addLatLng(ll);store.set('mtb.recDraft',rec);if(panel==='rec')renderPanel()}}
+      if(prev)rec.dist+=map.distance(prev,ll);recLine.addLatLng(ll);
+      const m=nearest(ll[0],ll[1],25,rec.curId);rec.curId=m?m.id:null;
+      store.set('mtb.recDraft',rec);if(panel==='rec')renderPanel()}}
 }
 $('#locBtn').onclick=()=>{follow=true;startWatch();if(lastPos)onPos(lastPos)};
 async function startRec(){
@@ -215,12 +219,59 @@ async function startRec(){
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   $('#recNav').classList.add('rec');renderPanel();
 }
-function stopRec(){
+async function stopRec(){
   recording=false;$('#recNav').classList.remove('rec');try{wake&&wake.release()}catch(e){}wake=null;
-  if(rec&&rec.pts.length>1){rec.end=Date.now();const tr=store.get('mtb.tracks',[]);tr.unshift(rec);store.set('mtb.tracks',tr);toast('Uscita salvata: '+km(rec.dist))}
+  const r=rec;rec=null;if(recLine){map.removeLayer(recLine);recLine=null}
+  if(r&&r.pts.length>1){
+    const t={name:r.name,start:r.start,end:Date.now(),raw:r.pts,pts:r.pts,dist:r.dist};
+    await snapTrack(t);
+    const tr=store.get('mtb.tracks',[]);tr.unshift(t);store.set('mtb.tracks',tr);
+    toast('Uscita salvata: '+km(t.dist)+(t.share!=null?' · '+Math.round(t.share*100)+'% su sentieri':''));showTrack(t)}
   else toast('Traccia troppo corta, non salvata');
   try{localStorage.removeItem('mtb.recDraft')}catch(e){}
-  if(recLine){map.removeLayer(recLine);recLine=null}rec=null;renderPanel();
+  renderPanel();
+}
+
+/* ---------- AGGANCIO AI SENTIERI (map matching) ---------- */
+const CELL=0.002;let grid=new Map(),gridN=-1;
+function buildGrid(){
+  if(gridN===ways.size)return;grid=new Map();
+  for(const [id,o] of ways){const ll=o.ll;for(let i=1;i<ll.length;i++){const a=ll[i-1],b=ll[i];
+    const x0=Math.floor(Math.min(a[1],b[1])/CELL),x1=Math.floor(Math.max(a[1],b[1])/CELL),y0=Math.floor(Math.min(a[0],b[0])/CELL),y1=Math.floor(Math.max(a[0],b[0])/CELL);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const k=x+','+y;let c=grid.get(k);if(!c)grid.set(k,c=[]);c.push([id,i-1])}}}
+  gridN=ways.size;
+}
+/* tratto di sentiero più vicino entro maxD metri; prefer = sentiero su cui eravamo (evita salti tra sentieri paralleli) */
+function nearest(lat,lng,maxD,prefer){
+  buildGrid();const cx=Math.floor(lng/CELL),cy=Math.floor(lat/CELL);const kx=Math.cos(lat*Math.PI/180)*111320,ky=110540;let best=null;
+  for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const c=grid.get(x+','+y);if(!c)continue;
+    for(const [id,i] of c){const ll=ways.get(id).ll;const a=ll[i],b=ll[i+1];
+      const ax=(a[1]-lng)*kx,ay=(a[0]-lat)*ky,dx=(b[1]-a[1])*kx,dy=(b[0]-a[0])*ky;const L2=dx*dx+dy*dy;
+      let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(ax+dx*t,ay+dy*t);const dd=id===prefer?d-8:d;
+      if(d<=maxD&&(!best||dd<best.dd))best={id,i,d,dd,lat:a[0]+(b[0]-a[0])*t,lng:a[1]+(b[1]-a[1])*t}}}
+  return best;
+}
+function matchTrack(raw){
+  let out=[];let prev=null,on=0;
+  for(const p of raw){const m=nearest(p[0],p[1],25,prev&&prev.id);
+    if(!m){out.push([p[0],p[1],p[2],p[3],1]);prev=null;continue}
+    on++;
+    if(prev&&prev.id===m.id&&prev.i!==m.i){const ll=ways.get(m.id).ll;const seq=[];
+      if(m.i>prev.i)for(let k=prev.i+1;k<=m.i;k++)seq.push(ll[k]);else for(let k=prev.i;k>m.i;k--)seq.push(ll[k]);
+      const viaLen=wayLen([[prev.lat,prev.lng],...seq,[m.lat,m.lng]]),direct=map.distance([prev.lat,prev.lng],[m.lat,m.lng]);
+      if(viaLen<direct*3+50)seq.forEach(v=>out.push([v[0],v[1],null,null,0]))}
+    out.push([+m.lat.toFixed(6),+m.lng.toFixed(6),p[2],p[3],0]);prev=m}
+  /* toglie i salti brevi del GPS (meno di 3 punti fuori sentiero tra due tratti agganciati) */
+  const clean=[];for(let i=0;i<out.length;){if(out[i][4]){let j=i;while(j<out.length&&out[j][4])j++;
+      if(j-i>=3||i===0||j===out.length)for(let k=i;k<j;k++)clean.push(out[k]);i=j}else clean.push(out[i++])}
+  return {pts:clean,share:raw.length?on/raw.length:0};
+}
+async function snapTrack(t){
+  const raw=t.raw||t.pts.map(p=>p.slice(0,4));if(raw.length<2)return t;
+  setStatus('Aggancio la traccia ai sentieri…',true);
+  await loadTrails(true,L.latLngBounds(raw.map(p=>[p[0],p[1]])));
+  const m=matchTrack(raw);t.raw=raw;t.pts=m.pts;t.share=m.share;t.dist=wayLen(m.pts.map(p=>[p[0],p[1]]));
+  setStatus(`Traccia agganciata: ${Math.round(m.share*100)}% su sentieri`);return t;
 }
 document.addEventListener('visibilitychange',async()=>{if(recording&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
 
@@ -273,7 +324,12 @@ function gpx(name,pts){
 }
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 const fname=s=>s.replace(/[^\w\-àèéìòù ]+/gi,'').trim().replace(/\s+/g,'_')||'giro';
-function showTrack(t,color){shown.clearLayers();const ll=t.pts.map(p=>[p[0],p[1]]);const l=L.polyline(ll,{color:color||'#1971c2',weight:5}).addTo(shown);map.fitBounds(l.getBounds(),{padding:[30,30]});closePanel()}
+function showTrack(t,color){
+  shown.clearLayers();const runs=[];let cur=null;
+  t.pts.forEach((p,i)=>{const off=!!p[4];if(!cur||cur.off!==off){const last=cur&&cur.ll[cur.ll.length-1];cur={off,ll:last?[last]:[]};runs.push(cur)}cur.ll.push([p[0],p[1]])});
+  runs.forEach(r=>{if(r.ll.length<2)return;const l=L.polyline(r.ll,r.off?{color:'#c92a2a',weight:5,dashArray:'8 8'}:{color:color||'#1971c2',weight:5}).addTo(shown);
+    if(r.off)l.bindPopup(`<div class="pop"><h4>Tratto fuori dai sentieri in mappa</h4><div>${km(wayLen(r.ll))}. Potrebbe essere un sentiero che non c'è ancora su OpenStreetMap.</div><div class="acts"><button data-act="offnote" data-lat="${r.ll[r.ll.length>>1][0]}" data-lng="${r.ll[r.ll.length>>1][1]}">Segna “Da esplorare”</button></div></div>`)});
+  const b=L.latLngBounds(t.pts.map(p=>[p[0],p[1]]));if(b.isValid())map.fitBounds(b,{padding:[30,30]});closePanel()}
 let fileMode='gpx';
 $('#fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();e.target.value='';
   try{if(fileMode==='json'){const d=JSON.parse(txt);const mergeBy=(a,b,k)=>{const ids=new Set(a.map(x=>x[k]));return a.concat((b||[]).filter(x=>!ids.has(x[k])))};
@@ -282,7 +338,7 @@ $('#fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt
     if(!nodes.length)throw new Error('nessun punto');
     const pts=nodes.map(n=>{const el=n.querySelector('ele'),tm=n.querySelector('time');return[+n.getAttribute('lat'),+n.getAttribute('lon'),el?Math.round(+el.textContent):null,tm?Date.parse(tm.textContent)||null:null]});
     const nm=(x.querySelector('trk>name,rte>name,metadata>name')||{}).textContent||f.name.replace(/\.gpx$/i,'');
-    const t={name:nm,start:Date.now(),pts,dist:wayLen(pts.map(p=>[p[0],p[1]])),imported:true};const tr=store.get('mtb.tracks',[]);tr.unshift(t);store.set('mtb.tracks',tr);showTrack(t,'#5f3dc4');toast('Traccia importata: '+km(t.dist))}
+    const t={name:nm,start:Date.now(),pts,dist:wayLen(pts.map(p=>[p[0],p[1]])),imported:true};await snapTrack(t);const tr=store.get('mtb.tracks',[]);tr.unshift(t);store.set('mtb.tracks',tr);showTrack(t,'#5f3dc4');toast('Traccia importata: '+km(t.dist))}
   catch(err){toast('File non leggibile: '+err.message)}};
 
 /* ---------- PANNELLI ---------- */
@@ -343,12 +399,13 @@ function renderPanel(){
   else if(panel==='rec'){
     if(recording){const s=(Date.now()-rec.start)/1000;const hh=Math.floor(s/3600),mm=Math.floor(s%3600/60);
       h=`<div class="stats"><div><b>${km(rec.dist)}</b><span>percorsi</span></div><div><b>${hh}:${String(mm).padStart(2,'0')}</b><span>tempo</span></div><div><b>${rec.pts.length}</b><span>punti GPS</span></div></div>
+      ${(()=>{const w=rec.curId&&ways.get(rec.curId);if(!w)return '<p class="muted">Sei fuori dai sentieri in mappa (o non ancora caricati qui).</p>';const t=w.w.tags||{};return `<p><b>Sei su:</b> ${esc(t.name||GR[gradeOf(t)][0])}${t['mtb:scale']!=null?' · S'+esc(t['mtb:scale']):''}</p>`})()}
       <button class="btn a" data-act="stoprec" style="width:100%">Ferma e salva</button>
       <p class="muted">Tieni l’app aperta: se il browser va in secondo piano o lo schermo si spegne, il telefono può sospendere il GPS.</p>`}
     else h=`<button class="btn p" data-act="startrec" style="width:100%">Inizia a registrare</button>
-      <p class="muted">Registra la traccia mentre esplori: alla fine la salvi e la puoi esportare in GPX per Strava, Komoot o un GPS.</p>`;
+      <p class="muted">Registra mentre giri. Quando fermi, la traccia viene agganciata ai sentieri della mappa: il GPS “ballerino” diventa una linea pulita sul sentiero vero. I pezzi fuori da ogni sentiero restano rossi tratteggiati: potrebbero essere sentieri non ancora in mappa. Poi la esporti in GPX per Strava, Komoot o un GPS.</p>`;
     h+=`<h3>Uscite e tracce</h3><div class="row"><button class="btn" data-act="importgpx">Importa GPX</button></div>`+
-      (store.get('mtb.tracks',[]).map((t,i)=>`<div class="item"><div class="t">${esc(t.name)}<small>${km(t.dist||0)} · ${new Date(t.start).toLocaleDateString('it-IT')}${t.imported?' · importata':''}</small></div><button data-act="showtr" data-i="${i}">Vedi</button><button data-act="gpxtr" data-i="${i}">GPX</button><button data-act="deltr" data-i="${i}">Elimina</button></div>`).join('')||'<p class="muted">Ancora nessuna uscita.</p>');
+      (store.get('mtb.tracks',[]).map((t,i)=>`<div class="item"><div class="t">${esc(t.name)}<small>${km(t.dist||0)} · ${new Date(t.start).toLocaleDateString('it-IT')}${t.imported?' · importata':''}${t.share!=null?' · '+Math.round(t.share*100)+'% su sentieri':''}</small></div><button data-act="showtr" data-i="${i}">Vedi</button><button data-act="snaptr" data-i="${i}">Aggancia</button><button data-act="gpxtr" data-i="${i}">GPX</button><button data-act="deltr" data-i="${i}">Elimina</button></div>`).join('')||'<p class="muted">Ancora nessuna uscita.</p>');
   }
   else if(panel==='notes'){
     h=`<button class="btn p" data-act="newnote" style="width:100%">Aggiungi una nota sulla mappa</button>
@@ -401,6 +458,8 @@ function act(a,el){
   else if(a==='startrec')startRec();
   else if(a==='stoprec')stopRec();
   else if(a==='importgpx'){fileMode='gpx';$('#fileIn').click()}
+  else if(a==='snaptr'){const tr=store.get('mtb.tracks',[]);const t=tr[i];if(t)snapTrack(t).then(()=>{store.set('mtb.tracks',tr);showTrack(t);toast(Math.round(t.share*100)+'% della traccia su sentieri')})}
+  else if(a==='offnote'){map.closePopup();openNote(null,[+el.dataset.lat,+el.dataset.lng])}
   else if(a==='showtr'){const t=store.get('mtb.tracks',[])[i];if(t)showTrack(t)}
   else if(a==='gpxtr'){const t=store.get('mtb.tracks',[])[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
   else if(a==='deltr'){const tr=store.get('mtb.tracks',[]);tr.splice(i,1);store.set('mtb.tracks',tr);shown.clearLayers();renderPanel()}

@@ -177,21 +177,35 @@ function wayPopup(w,ll){
   ${no?`<div class="warn">Accesso bici vietato o privato (${esc(t.bicycle==='no'?'bicycle=no':t.access)})</div>`:''}
   <div class="acts"><button data-act="addway" data-id="${w.id}">Aggiungi al giro</button><button data-act="notehere" data-id="${w.id}">Nota qui</button><a href="https://www.openstreetmap.org/way/${w.id}" target="_blank" rel="noopener">Apri in OSM</a></div></div>`;
 }
-const inLoaded=b=>loadedB.some(x=>x.contains(b));
-let loading=null;
-async function loadTrails(force,area){
-  if(!area&&map.getZoom()<12){if(force)toast('Avvicinati (zoom 12 o più) per caricare i sentieri');return}
-  if(loading){await loading;if(!area)return}
-  if(inLoaded(area||map.getBounds()))return;
-  loading=doLoad(area?area.pad(.05):map.getBounds().pad(.15));await loading;loading=null;
+/* i sentieri si caricano a riquadri di circa 3 km: richieste piccole e veloci, salvate dopo il primo caricamento */
+const TS=0.03;const tLoaded=new Set(),tPending=new Map();let lastErr='';
+const tk=(x,y)=>x+'_'+y;
+function tilesIn(b){const r=[];for(let x=Math.floor(b.getWest()/TS);x<=Math.floor(b.getEast()/TS);x++)for(let y=Math.floor(b.getSouth()/TS);y<=Math.floor(b.getNorth()/TS);y++)r.push(tk(x,y));return r}
+function tilesOfPts(pts){const s=new Set();pts.forEach(p=>s.add(tk(Math.floor(p[1]/TS),Math.floor(p[0]/TS))));return [...s]}
+const inLoaded=b=>tilesIn(b).every(k=>tLoaded.has(k));
+function loadTile(k){
+  if(tLoaded.has(k))return Promise.resolve(true);if(tPending.has(k))return tPending.get(k);
+  const [x,y]=k.split('_').map(Number);const bb=[y*TS,x*TS,(y+1)*TS,(x+1)*TS].map(n=>n.toFixed(4)).join(',');
+  const q=`[out:json][timeout:25];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
+  const pr=overpass(q).then(j=>{for(const w of j.elements){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
+    .catch(e=>{lastErr=e.message;return false}).finally(()=>tPending.delete(k));
+  tPending.set(k,pr);return pr;
 }
-async function doLoad(b){
-  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(4)).join(',');
-  const q=`[out:json][timeout:30];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
-  setStatus('Carico i sentieri…',true);
-  try{const j=await overpass(q);let n=0;for(const w of j.elements){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);n+=drawWay(w)}
-    loadedB.push(b);setStatus(`${[...ways.values()].filter(o=>!o.road).length} sentieri sulla mappa · +${n} in questa zona`)}
-  catch(e){setStatus('Sentieri non caricati');toast('Server dei sentieri occupato, riprova tra poco ('+e.message+')')}
+async function loadTiles(keys){
+  keys=keys.filter(k=>!tLoaded.has(k));if(!keys.length)return true;
+  let ok=0,i=0;setStatus(`Carico i sentieri… 0/${keys.length}`,true);
+  const worker=async()=>{while(i<keys.length){const k=keys[i++];if(await loadTile(k))ok++;setStatus(`Carico i sentieri… ${ok}/${keys.length}`,true)}};
+  await Promise.all([worker(),worker()]);
+  const n=[...ways.values()].filter(o=>!o.road).length;
+  if(ok<keys.length){setStatus(`${n} sentieri · alcune zone non caricate`);toast('Server dei sentieri lento ('+lastErr+'). Riprova tra poco.')}
+  else setStatus(`${n} sentieri sulla mappa`);
+  return ok===keys.length;
+}
+async function loadTrails(force,area){
+  if(!area&&map.getZoom()<13){if(force)toast('Avvicinati (zoom 13 o più) per caricare i sentieri');return false}
+  const keys=tilesIn(area||map.getBounds());
+  if(keys.length>40){if(force)toast('Zona troppo grande: avvicinati un po’');return false}
+  return loadTiles(keys);
 }
 let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=13)mt=setTimeout(()=>loadTrails(false),900)});
 
@@ -325,7 +339,7 @@ function matchTrack(raw){
 async function snapTrack(t){
   const raw=t.raw||t.pts.map(p=>p.slice(0,4));if(raw.length<2)return t;
   setStatus('Aggancio la traccia ai sentieri…',true);
-  await loadTrails(true,L.latLngBounds(raw.map(p=>[p[0],p[1]])));
+  await loadTiles(tilesOfPts(raw));
   const m=matchTrack(raw);t.raw=raw;t.pts=m.pts;t.share=m.share;t.dist=wayLen(m.pts.map(p=>[p[0],p[1]]));
   setStatus(`Traccia agganciata: ${Math.round(m.share*100)}% su sentieri`);return t;
 }

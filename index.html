@@ -134,10 +134,21 @@ map.on('zoomend',applyOffsets);
 histOn.forEach(k=>HIST[k]&&HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map));
 
 /* ---------- SENTIERI (OpenStreetMap / Overpass) ---------- */
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-async function overpass(q){
-  let last;for(const u of OVERPASS){try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q)});if(r.ok)return await r.json();last=r.status}catch(e){last=e.message}}
-  throw new Error(last);
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+/* prova i server uno dopo l'altro (a 5 s di distanza) e usa il primo che risponde; ognuno ha 30 s al massimo */
+function overpass(q){
+  const ctrls=[];let left=OVERPASS.length,done=false;
+  return new Promise((res,rej)=>{
+    OVERPASS.forEach((u,i)=>setTimeout(async()=>{
+      if(done){left--;return}
+      const c=new AbortController();ctrls.push(c);const to=setTimeout(()=>c.abort(),30000);
+      try{const r=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});
+        if(!r.ok)throw new Error('errore '+r.status);const j=await r.json();
+        if(!done){done=true;ctrls.forEach(x=>x!==c&&x.abort());res(j)}}
+      catch(e){if(--left===0&&!done)rej(new Error(e.name==='AbortError'?'tempo scaduto':e.message))}
+      finally{clearTimeout(to)}
+    },i*5000));
+  });
 }
 const GR={0:['S0 · facile','#2b9348'],1:['S1 · media','#1971c2'],2:['S2 · impegnativa','#e8590c'],3:['S3 · difficile','#c92a2a'],4:['S4–S5 · estrema','#212529'],na:['Sentiero senza grado MTB','#666'],track:['Carrareccia / strada militare','#8a5a2b']};
 const groups={};Object.keys(GR).forEach(k=>groups[k]=L.layerGroup());
@@ -176,7 +187,7 @@ async function loadTrails(force,area){
 }
 async function doLoad(b){
   const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(4)).join(',');
-  const q=`[out:json][timeout:50];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|service|living_street)$"](${bb}););out tags geom;`;
+  const q=`[out:json][timeout:30];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
   setStatus('Carico i sentieri…',true);
   try{const j=await overpass(q);let n=0;for(const w of j.elements){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);n+=drawWay(w)}
     loadedB.push(b);setStatus(`${[...ways.values()].filter(o=>!o.road).length} sentieri sulla mappa · +${n} in questa zona`)}
@@ -265,7 +276,8 @@ async function planClick(ll){
   if(!snapPlan){undo.push(route.length);route.push(ll);redrawRoute();return}
   const last=route[route.length-1];
   const area=last?L.latLngBounds([last,ll]).pad(.3):L.latLng(ll).toBounds(1500);
-  if(!inLoaded(area)){setStatus('Carico i sentieri della zona…',true);await loadTrails(true,area)}
+  if(!inLoaded(area)){setStatus('Carico i sentieri della zona…',true);await loadTrails(true,area);
+    if(!inLoaded(area)){undo.push(route.length);route.push(ll);redrawRoute();toast('Sentieri non disponibili ora: tratto in linea dritta');return}}
   const s=nearest(ll[0],ll[1],60);
   if(!s){undo.push(route.length);route.push(ll);redrawRoute();toast('Nessun sentiero vicino: tratto in linea dritta');return}
   const P=[+s.lat.toFixed(6),+s.lng.toFixed(6)];

@@ -135,21 +135,24 @@ histOn.forEach(k=>HIST[k]&&HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map));
 
 /* ---------- SENTIERI (OpenStreetMap / Overpass) ---------- */
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-/* prova i server uno dopo l'altro (a 5 s di distanza) e usa il primo che risponde; ognuno ha 30 s al massimo */
-function overpass(q){
-  const ctrls=[];let left=OVERPASS.length,done=false;
-  return new Promise((res,rej)=>{
-    OVERPASS.forEach((u,i)=>setTimeout(async()=>{
-      if(done){left--;return}
-      const c=new AbortController();ctrls.push(c);const to=setTimeout(()=>c.abort(),30000);
-      try{const r=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});
-        if(!r.ok)throw new Error('errore '+r.status);const j=await r.json();
-        if(!done){done=true;ctrls.forEach(x=>x!==c&&x.abort());res(j)}}
-      catch(e){if(--left===0&&!done)rej(new Error(e.name==='AbortError'?'tempo scaduto':e.message))}
-      finally{clearTimeout(to)}
-    },i*5000));
-  });
+/* una richiesta alla volta (il server pubblico blocca chi ne fa troppe insieme); se è occupato aspetta e riprova, poi passa al server di riserva */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function overpass(q){
+  let last='';
+  for(const u of OVERPASS){for(let a=0;a<3;a++){
+    const c=new AbortController();const to=setTimeout(()=>c.abort(),35000);
+    try{const r=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});
+      if(r.status===429||r.status===504){last='server occupato';await sleep(4000*(a+1));continue}
+      if(!r.ok){last='errore '+r.status;break}
+      return await r.json()}
+    catch(e){last=e.name==='AbortError'?'tempo scaduto':'connessione non riuscita';break}
+    finally{clearTimeout(to)}}}
+  throw new Error(last);
 }
+/* memoria dei riquadri già scaricati (IndexedDB, 30 giorni): la seconda volta i sentieri compaiono subito */
+const idb=new Promise(res=>{try{const r=indexedDB.open('sentieri-mtb',1);r.onupgradeneeded=()=>r.result.createObjectStore('tiles');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+async function cacheGet(k){const db=await idb;if(!db)return null;return new Promise(res=>{try{const r=db.transaction('tiles').objectStore('tiles').get(k);r.onsuccess=()=>{const v=r.result;res(v&&Date.now()-v.t<30*864e5?v.el:null)};r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function cachePut(k,el){const db=await idb;if(!db)return;try{db.transaction('tiles','readwrite').objectStore('tiles').put({t:Date.now(),el},k)}catch(e){}}
 const GR={0:['S0 · facile','#2b9348'],1:['S1 · media','#1971c2'],2:['S2 · impegnativa','#e8590c'],3:['S3 · difficile','#c92a2a'],4:['S4–S5 · estrema','#212529'],na:['Sentiero senza grado MTB','#666'],track:['Carrareccia / strada militare','#8a5a2b']};
 const groups={};Object.keys(GR).forEach(k=>groups[k]=L.layerGroup());
 let gOn=store.get('mtb.grades',Object.keys(GR));
@@ -187,18 +190,19 @@ function loadTile(k){
   if(tLoaded.has(k))return Promise.resolve(true);if(tPending.has(k))return tPending.get(k);
   const [x,y]=k.split('_').map(Number);const bb=[y*TS,x*TS,(y+1)*TS,(x+1)*TS].map(n=>n.toFixed(4)).join(',');
   const q=`[out:json][timeout:25];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
-  const pr=overpass(q).then(j=>{for(const w of j.elements){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
+  const pr=(async()=>{let el=await cacheGet(k);if(!el){el=(await overpass(q)).elements;cachePut(k,el)}return el})().then(el=>{for(const w of el){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
     .catch(e=>{lastErr=e.message;return false}).finally(()=>tPending.delete(k));
   tPending.set(k,pr);return pr;
 }
 async function loadTiles(keys){
   keys=keys.filter(k=>!tLoaded.has(k));if(!keys.length)return true;
-  let ok=0,i=0;setStatus(`Carico i sentieri… 0/${keys.length}`,true);
-  const worker=async()=>{while(i<keys.length){const k=keys[i++];if(await loadTile(k))ok++;setStatus(`Carico i sentieri… ${ok}/${keys.length}`,true)}};
-  await Promise.all([worker(),worker()]);
-  const n=[...ways.values()].filter(o=>!o.road).length;
-  if(ok<keys.length){setStatus(`${n} sentieri · alcune zone non caricate`);toast('Server dei sentieri lento ('+lastErr+'). Riprova tra poco.')}
-  else setStatus(`${n} sentieri sulla mappa`);
+  const c=map.getCenter();const ctr=k=>{const [x,y]=k.split('_').map(Number);return Math.hypot((x+.5)*TS-c.lng,(y+.5)*TS-c.lat)};
+  keys.sort((a,b)=>ctr(a)-ctr(b)); /* prima i riquadri al centro dello schermo */
+  let ok=0,n=0;setStatus(`Carico i sentieri… 0/${keys.length}`,true);
+  for(const k of keys){if(await loadTile(k))ok++;n++;setStatus(`Carico i sentieri… ${n}/${keys.length}${n>ok?' ('+(n-ok)+' non riusciti: '+lastErr+')':''}`,true)}
+  const tot=[...ways.values()].filter(o=>!o.road).length;
+  if(ok<keys.length){setStatus(`${tot} sentieri · alcune zone non caricate`);toast('Server dei sentieri lento ('+lastErr+'). Riprova tra poco.')}
+  else setStatus(`${tot} sentieri sulla mappa`);
   return ok===keys.length;
 }
 async function loadTrails(force,area){
@@ -548,7 +552,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 redrawRoute();
 const draft=store.get('mtb.recDraft',null);
 if(draft&&draft.pts&&draft.pts.length>1){const tr=store.get('mtb.tracks',[]);draft.name+=' (recuperata)';draft.end=draft.pts[draft.pts.length-1][3];tr.unshift(draft);store.set('mtb.tracks',tr);try{localStorage.removeItem('mtb.recDraft')}catch(e){}toast('Ho recuperato un’uscita interrotta')}
-setTimeout(()=>{if(auto)loadTrails(false);loadParks()},600);
+setTimeout(async()=>{if(auto)await loadTrails(false);loadParks()},600);
 setInterval(()=>{if(recording&&panel==='rec')renderPanel()},30000);
 }
 </script>

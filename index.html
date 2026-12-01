@@ -93,7 +93,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 {
-const APP_VER='2026-12-01.9';
+const APP_VER='2026-12-01.10';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
@@ -511,9 +511,19 @@ function addArrows(pts,color,layer,every){
 }
 const arrEvery=()=>Math.max(150,Math.min(1200,40075016*Math.cos(map.getCenter().lat*Math.PI/180)/2**(map.getZoom()+8)*140));
 const PCOL=['#7048e8','#0c8599','#e64980'];
-function drawProposals(){propLayer.clearLayers();(prop.res||[]).forEach((c,i)=>{L.polyline(c.path,{color:PCOL[i],weight:5,opacity:.85,dashArray:'10 6'}).addTo(propLayer);addArrows(c.path,PCOL[i],propLayer,Math.max(300,c.len/10))});
+function propInfo(c){return `${km(c.len)}${c.up!=null?' · +'+c.up+' m':''} · ${Math.round((1-c.road/c.len)*100)}% sentiero`}
+function drawProposals(fit=true){propLayer.clearLayers();const sel=prop.sel;
+  (prop.res||[]).forEach((c,i)=>{if(sel!=null&&sel!==i)return;
+    const l=L.polyline(c.path,{color:PCOL[i],weight:sel===i?7:5,opacity:.9,dashArray:sel===i?null:'10 6'}).addTo(propLayer);
+    l.on('click',e=>{L.DomEvent.stop(e);selectProp(i)});
+    l.bindPopup(`<div class="pop"><h4 style="color:${PCOL[i]}">Anello verso ${esc(c.dir)}</h4><div>${propInfo(c)}</div><div class="acts"><button data-act="useprop" data-i="${i}">Scegli questo giro</button></div></div>`);
+    addArrows(c.path,PCOL[i],propLayer,Math.max(300,c.len/10))});
   (prop.res||[]).slice(0,1).forEach(c=>L.circleMarker(c.path[0],{radius:8,color:'#fff',fillColor:'#2b9348',fillOpacity:1,weight:2}).addTo(propLayer));
-  if(prop.res&&prop.res.length){const b=L.latLngBounds(prop.res.flatMap(c=>c.path));if(b.isValid())map.fitBounds(b,{padding:[30,30]})}}
+  if(fit&&prop.res&&prop.res.length){const bb=L.latLngBounds(prop.res.flatMap(c=>c.path));if(bb.isValid())map.fitBounds(bb,{padding:[30,30]})}
+}
+function selectProp(i){prop.sel=prop.sel===i?null:i;drawProposals(prop.sel==null);
+  if(prop.sel!=null){const bb=L.latLngBounds(prop.res[i].path);if(bb.isValid())map.fitBounds(bb,{padding:[30,30]})}
+  if(panel==='propose')renderPanel()}
 function profileSvg(){
   if(!elev)return'';const W=360,H=110,p=4;const {e,d,min,max}=elev;const tot=d[d.length-1]||1;const rg=Math.max(20,max-min);
   const pts=e.map((v,i)=>`${(p+(W-2*p)*d[i]/tot).toFixed(1)},${(H-18-(H-30)*(v-min)/rg).toFixed(1)}`).join(' ');
@@ -716,7 +726,7 @@ function renderPanel(){
     <label class="muted" style="display:block;margin-top:10px">Preferenza</label><select id="pPref"><option value="trail" ${prop.pref==='trail'?'selected':''}>Più sentiero possibile</option><option value="mix" ${prop.pref==='mix'?'selected':''}>Misto: anche strade per salire</option></select>
     <div class="row" style="margin-top:12px"><button class="btn p" data-act="runprop" ${prop.busy?'disabled':''} style="flex:1">${prop.busy?'Sto cercando…':'Trova giri'}</button></div>
     <p class="muted">Per i sentieri senza grado MTB la difficoltà non è nota: controlla sempre prima di partire.</p>`+
-    (prop.res?prop.res.map((c,i)=>`<div class="item"><span class="dot" style="background:${PCOL[i]}"></span><div class="t"><b>Anello verso ${c.dir}</b><small>${km(c.len)}${c.up!=null?' · +'+c.up+' m':''} · ${Math.round((1-c.road/c.len)*100)}% sentiero${c.reused/c.len>.15?' · alcuni tratti andata e ritorno':''}${c.tDn!=null?`<br>Senso scelto: sul sentiero scendi ${c.tDn} m e sali ${c.tUp} m`:''}</small></div><button data-act="useprop" data-i="${i}">Usa</button></div>`).join(''):'');
+    (prop.res?`<h3>Tocca un giro per vederlo da solo sulla mappa, poi “Scegli”</h3>`+prop.res.map((c,i)=>`<div class="item" data-act="selprop" data-i="${i}" style="cursor:pointer;${prop.sel===i?'background:var(--soft);border-radius:10px;padding-inline:8px':''}"><span class="dot" style="background:${PCOL[i]}"></span><div class="t"><b>Anello verso ${c.dir}</b><small>${km(c.len)}${c.up!=null?' · +'+c.up+' m':''} · ${Math.round((1-c.road/c.len)*100)}% sentiero${c.reused/c.len>.15?' · alcuni tratti andata e ritorno':''}${c.tDn!=null?`<br>Senso scelto: sul sentiero scendi ${c.tDn} m e sali ${c.tUp} m`:''}</small></div><button data-act="useprop" data-i="${i}" style="background:${PCOL[i]};color:#fff">Scegli</button></div>`).join(''):'');
   }
   else if(panel==='more'){
     h=`<h3>Vai alla valle</h3><select id="valSel"><option value="">Scegli…</option>${VALLEYS.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('')}</select>
@@ -764,9 +774,10 @@ function act(a,el){
   else if(a==='runprop'){if(prop.busy)return;let st;
     if(prop.from==='gps'){if(!lastPos){startWatch();toast('Attendo il GPS… riprova tra qualche secondo');return}st=[lastPos.coords.latitude,lastPos.coords.longitude]}
     else{const c=map.getCenter();st=[c.lat,c.lng]}
-    prop.busy=true;prop.res=null;propLayer.clearLayers();renderPanel();
+    prop.busy=true;prop.res=null;prop.sel=null;propLayer.clearLayers();renderPanel();
     proposeLoops(st,prop.km,prop.maxG,prop.pref).then(r=>{prop.res=r;drawProposals()}).catch(e=>{gOpt=PLAN_OPT;toast(e.message);setStatus('Nessun giro trovato')}).finally(()=>{prop.busy=false;if(panel==='propose')renderPanel()})}
-  else if(a==='useprop'){const c=prop.res&&prop.res[i];if(!c)return;undo=[0];route=c.path.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);propLayer.clearLayers();redrawRoute();if(c.up!=null)elev=null;openPanel('plan');setMode('plan');calcElev();$('#rname')&&($('#rname').value='Anello verso '+c.dir)}
+  else if(a==='selprop'){selectProp(i)}
+  else if(a==='useprop'){map.closePopup();prop.sel=null;const c=prop.res&&prop.res[i];if(!c)return;undo=[0];route=c.path.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);propLayer.clearLayers();redrawRoute();if(c.up!=null)elev=null;openPanel('plan');setMode('plan');calcElev();$('#rname')&&($('#rname').value='Anello verso '+c.dir)}
   else if(a==='nudge'||a==='nudge0'){if(!alignKey)return;const o=offs[alignKey]||[0,0];
     offs[alignKey]=a==='nudge0'?[0,0]:[o[0]+(+el.dataset.dx)*alignStep,o[1]+(+el.dataset.dy)*alignStep];
     store.set('mtb.offs',offs);applyOffsets();const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}

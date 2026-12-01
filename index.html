@@ -52,6 +52,8 @@ input[type=range]{width:100%}
 .stats span{font-size:12px;color:#4d6b5c}
 .item{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
 .item .t{flex:1}
+.bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin-top:3px}.bar span{display:block;height:100%;border-radius:5px}
+summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .item small{color:#4d6b5c;display:block}
 .item button{border:0;background:var(--soft);border-radius:8px;min-height:36px;padding:4px 10px;font:600 13px Barlow,sans-serif;color:var(--ink)}
 .muted{color:#4d6b5c;font-size:14px}
@@ -82,11 +84,11 @@ input[type=range]{width:100%}
   <button data-p="trails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20c4-2 4-8 9-8s5-6 9-8"/></svg>Sentieri</button>
   <button data-p="maps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5"/></svg>Mappe</button>
   <button data-p="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 2-9 10-10"/></svg>Giro</button>
-  <button data-p="rec" id="recNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Registra</button>
+  <button data-p="rec" id="recNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Uscite</button>
   <button data-p="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Note</button>
   <button data-p="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Altro</button>
 </nav>
-<input type="file" id="fileIn" accept=".gpx,.json,application/gpx+xml,application/json" hidden>
+<input type="file" id="fileIn" multiple accept=".gpx,.json,application/gpx+xml,application/json" hidden>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -151,8 +153,13 @@ async function overpass(q){
   throw new Error(last);
 }
 /* memoria dei riquadri già scaricati (IndexedDB, 30 giorni): la seconda volta i sentieri compaiono subito */
-const idb=new Promise(res=>{try{const r=indexedDB.open('sentieri-mtb',1);r.onupgradeneeded=()=>r.result.createObjectStore('tiles');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+const idb=new Promise(res=>{try{const r=indexedDB.open('sentieri-mtb',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('tiles'))d.createObjectStore('tiles');if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 async function cacheGet(k){const db=await idb;if(!db)return null;return new Promise(res=>{try{const r=db.transaction('tiles').objectStore('tiles').get(k);r.onsuccess=()=>{const v=r.result;res(v&&Date.now()-v.t<30*864e5?v.el:null)};r.onerror=()=>res(null)}catch(e){res(null)}})}
+/* le uscite stanno in IndexedDB (le tracce Garmin sono grandi: localStorage non basterebbe) */
+let tracks=[];
+async function kvGet(k){const db=await idb;if(!db)return null;return new Promise(res=>{try{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result??null);r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function saveTracks(){const db=await idb;if(!db){store.set('mtb.tracks',tracks);return}try{db.transaction('kv','readwrite').objectStore('kv').put(tracks,'tracks')}catch(e){toast('Impossibile salvare le uscite')}}
+const tracksReady=(async()=>{const t=await kvGet('tracks');if(t){tracks=t;return}tracks=store.get('mtb.tracks',[]);if(tracks.length){await saveTracks();try{localStorage.removeItem('mtb.tracks')}catch(e){}}})();
 async function cachePut(k,el){const db=await idb;if(!db)return;try{db.transaction('tiles','readwrite').objectStore('tiles').put({t:Date.now(),el},k)}catch(e){}}
 const GR={0:['S0 · facile','#2b9348'],1:['S1 · media','#1971c2'],2:['S2 · impegnativa','#e8590c'],3:['S3 · difficile','#c92a2a'],4:['S4–S5 · estrema','#212529'],na:['Sentiero senza grado MTB','#666'],track:['Carrareccia / strada militare','#8a5a2b']};
 const groups={};Object.keys(GR).forEach(k=>groups[k]=L.layerGroup());
@@ -279,7 +286,7 @@ async function stopRec(){
   if(r&&r.pts.length>1){
     const t={name:r.name,start:r.start,end:Date.now(),raw:r.pts,pts:r.pts,dist:r.dist};
     await snapTrack(t);
-    const tr=store.get('mtb.tracks',[]);tr.unshift(t);store.set('mtb.tracks',tr);
+    tracks.unshift(t);saveTracks();
     toast('Uscita salvata: '+km(t.dist)+(t.share!=null?' · '+Math.round(t.share*100)+'% su sentieri':''));showTrack(t)}
   else toast('Traccia troppo corta, non salvata');
   try{localStorage.removeItem('mtb.recDraft')}catch(e){}
@@ -348,8 +355,8 @@ function nearest(lat,lng,maxD,prefer){
   return best;
 }
 function matchTrack(raw){
-  let out=[];let prev=null,on=0;
-  for(const p of raw){const m=nearest(p[0],p[1],25,prev&&prev.id);
+  let out=[];let prev=null,on=0;const wid=[];
+  for(const p of raw){const m=nearest(p[0],p[1],25,prev&&prev.id);wid.push(m?m.id:null);
     if(!m){out.push([p[0],p[1],p[2],p[3],1]);prev=null;continue}
     on++;
     if(prev&&prev.id===m.id&&prev.i!==m.i){const ll=ways.get(m.id).ll;const seq=[];
@@ -360,14 +367,27 @@ function matchTrack(raw){
   /* toglie i salti brevi del GPS (meno di 3 punti fuori sentiero tra due tratti agganciati) */
   const clean=[];for(let i=0;i<out.length;){if(out[i][4]){let j=i;while(j<out.length&&out[j][4])j++;
       if(j-i>=3||i===0||j===out.length)for(let k=i;k<j;k++)clean.push(out[k]);i=j}else clean.push(out[i++])}
-  return {pts:clean,share:raw.length?on/raw.length:0};
+  return {pts:clean,share:raw.length?on/raw.length:0,wid};
+}
+function trackStats(raw,wid){
+  const st={dist:0,up:0,dn:0,dur:0,road:0,off:0,trail:0,grades:{},named:{}};
+  for(let i=1;i<raw.length;i++){const d=map.distance(raw[i-1],raw[i]);st.dist+=d;const id=wid[i];
+    if(id==null){st.off+=d;continue}const o=ways.get(id);if(!o)continue;
+    if(o.road){st.road+=d;continue}
+    st.trail+=d;const tg=o.w.tags||{};const g=gradeOf(tg);st.grades[g]=(st.grades[g]||0)+d;
+    const nm=tg.name||(tg.ref?'Sentiero '+tg.ref:'');if(nm){const k=nm+'|'+g;st.named[k]=(st.named[k]||0)+d}}
+  let base=null;for(const p of raw){if(p[2]==null)continue;if(base==null){base=p[2];continue}const dz=p[2]-base;if(dz>=4){st.up+=dz;base=p[2]}else if(dz<=-4){st.dn-=dz;base=p[2]}}
+  const ts=raw.map(p=>p[3]).filter(Boolean);if(ts.length>1)st.dur=ts[ts.length-1]-ts[0];
+  st.named=Object.entries(st.named).filter(([,m])=>m>=150).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,m])=>{const [n,g]=k.split('|');return [n,g,Math.round(m)]});
+  ['dist','up','dn','road','off','trail'].forEach(k=>st[k]=Math.round(st[k]));Object.keys(st.grades).forEach(k=>st.grades[k]=Math.round(st.grades[k]));
+  return st;
 }
 async function snapTrack(t){
   const raw=t.raw||t.pts.map(p=>p.slice(0,4));if(raw.length<2)return t;
   setStatus('Aggancio la traccia ai sentieri…',true);
   await loadTiles(tilesOfPts(raw));
-  const m=matchTrack(raw);t.raw=raw;t.pts=m.pts;t.share=m.share;t.dist=wayLen(m.pts.map(p=>[p[0],p[1]]));
-  setStatus(`Traccia agganciata: ${Math.round(m.share*100)}% su sentieri`);return t;
+  const m=matchTrack(raw);t.raw=raw;t.pts=m.pts;t.share=m.share;t.stats=trackStats(raw,m.wid);t.dist=t.stats.dist;
+  setStatus(`Traccia agganciata alla mappa (${Math.round(m.share*100)}% dei punti)`);return t;
 }
 document.addEventListener('visibilitychange',async()=>{if(recording&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
 
@@ -426,16 +446,29 @@ function showTrack(t,color){
   runs.forEach(r=>{if(r.ll.length<2)return;const l=L.polyline(r.ll,r.off?{color:'#c92a2a',weight:5,dashArray:'8 8'}:{color:color||'#1971c2',weight:5}).addTo(shown);
     if(r.off)l.bindPopup(`<div class="pop"><h4>Tratto fuori dai sentieri in mappa</h4><div>${km(wayLen(r.ll))}. Potrebbe essere un sentiero che non c'è ancora su OpenStreetMap.</div><div class="acts"><button data-act="offnote" data-lat="${r.ll[r.ll.length>>1][0]}" data-lng="${r.ll[r.ll.length>>1][1]}">Segna “Da esplorare”</button></div></div>`)});
   const b=L.latLngBounds(t.pts.map(p=>[p[0],p[1]]));if(b.isValid())map.fitBounds(b,{padding:[30,30]});closePanel()}
+function parseGpx(txt,fallbackName){
+  const x=new DOMParser().parseFromString(txt,'application/xml');const nodes=[...x.querySelectorAll('trkpt,rtept')];
+  if(!nodes.length)throw new Error('nessun punto GPS nel file');
+  const all=nodes.map(n=>{const el=n.querySelector('ele'),tm=n.querySelector('time');return[+(+n.getAttribute('lat')).toFixed(6),+(+n.getAttribute('lon')).toFixed(6),el?Math.round(+el.textContent):null,tm?Date.parse(tm.textContent)||null:null]});
+  /* il Garmin registra un punto al secondo: ne tengo uno ogni 5 m circa */
+  const pts=[all[0]];for(const p of all){const q=pts[pts.length-1];if(map.distance(q,p)>=5)pts.push(p)}if(pts[pts.length-1]!==all[all.length-1])pts.push(all[all.length-1]);
+  const nm=((x.querySelector('trk>name,rte>name,metadata>name')||{}).textContent||'').trim()||fallbackName;
+  return {name:nm,start:pts[0][3]||Date.now(),end:pts[pts.length-1][3]||null,raw:pts,pts,imported:true};
+}
 let fileMode='gpx';
-$('#fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();e.target.value='';
-  try{if(fileMode==='json'){const d=JSON.parse(txt);const mergeBy=(a,b,k)=>{const ids=new Set(a.map(x=>x[k]));return a.concat((b||[]).filter(x=>!ids.has(x[k])))};
-      notes=mergeBy(notes,d.notes,'id');store.set('mtb.notes',notes);store.set('mtb.tracks',mergeBy(store.get('mtb.tracks',[]),d.tracks,'start'));store.set('mtb.routes',mergeBy(store.get('mtb.routes',[]),d.routes,'id'));drawNotes();toast('Backup importato');renderPanel();return}
-    const x=new DOMParser().parseFromString(txt,'application/xml');const nodes=[...x.querySelectorAll('trkpt,rtept')];
-    if(!nodes.length)throw new Error('nessun punto');
-    const pts=nodes.map(n=>{const el=n.querySelector('ele'),tm=n.querySelector('time');return[+n.getAttribute('lat'),+n.getAttribute('lon'),el?Math.round(+el.textContent):null,tm?Date.parse(tm.textContent)||null:null]});
-    const nm=(x.querySelector('trk>name,rte>name,metadata>name')||{}).textContent||f.name.replace(/\.gpx$/i,'');
-    const t={name:nm,start:Date.now(),pts,dist:wayLen(pts.map(p=>[p[0],p[1]])),imported:true};await snapTrack(t);const tr=store.get('mtb.tracks',[]);tr.unshift(t);store.set('mtb.tracks',tr);showTrack(t,'#5f3dc4');toast('Traccia importata: '+km(t.dist))}
-  catch(err){toast('File non leggibile: '+err.message)}};
+$('#fileIn').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  if(fileMode==='json'){try{const d=JSON.parse(await files[0].text());const mergeBy=(a,b,k)=>{const ids=new Set(a.map(x=>x[k]));return a.concat((b||[]).filter(x=>!ids.has(x[k])))};
+      notes=mergeBy(notes,d.notes,'id');store.set('mtb.notes',notes);tracks=mergeBy(tracks,d.tracks,'start');saveTracks();store.set('mtb.routes',mergeBy(store.get('mtb.routes',[]),d.routes,'id'));drawNotes();toast('Backup importato');renderPanel()}
+    catch(err){toast('Backup non leggibile: '+err.message)}return}
+  await tracksReady;let last=null,n=0;
+  for(const f of files){
+    try{const t=parseGpx(await f.text(),f.name.replace(/\.gpx$/i,''));
+      if(tracks.some(x=>x.start===t.start&&x.raw&&x.raw.length===t.raw.length)){toast('“'+t.name+'” è già tra le uscite');continue}
+      setStatus(`Importo ${++n}/${files.length}: ${t.name}`,true);await snapTrack(t);tracks.push(t);last=t}
+    catch(err){toast(f.name+': '+err.message)}}
+  tracks.sort((a,b)=>b.start-a.start);await saveTracks();
+  if(last)openTrack(tracks.indexOf(last));else renderPanel();
+};
 
 /* ---------- PANNELLI ---------- */
 let panel=null,mode=null;
@@ -443,7 +476,7 @@ function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';
   $('#modetxt').textContent=m==='plan'?'Tocca la mappa o un sentiero per costruire il giro':'Tocca la mappa dove mettere la nota';c.style.display='block'}
 $('#modeoff').onclick=()=>setMode(null);
 map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode==='plan'){planClick(ll)}else if(mode==='note'){setMode(null);openNote(null,ll)}});
-const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Registra uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
+const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
 function openPanel(p){panel=p;$('#sheet').hidden=false;$('#stitle').textContent=TITLES[p];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderPanel()}
 function closePanel(){panel=null;$('#sheet').hidden=true;document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'))}
 $('#sclose').onclick=closePanel;
@@ -465,6 +498,9 @@ function alignHtml(){
   <div class="row" style="justify-content:center">${[5,20,100].map(s=>`<button class="btn ${s===alignStep?'p':''}" data-act="step" data-s="${s}">${s} m</button>`).join('')}</div>
   <p class="muted" style="text-align:center">Spostamento: ${o[0]>=0?'est':'ovest'} ${Math.abs(o[0])} m · ${o[1]>=0?'nord':'sud'} ${Math.abs(o[1])} m</p>`;
 }
+let curTr=-1;
+const durFmt=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+function openTrack(i){curTr=i;showTrack(tracks[i]);openPanel('track')}
 function renderPanel(){
   const B=$('#body');let h='';
   if(panel==='trails'){
@@ -494,15 +530,32 @@ function renderPanel(){
     <h3>Giri salvati</h3>`+(store.get('mtb.routes',[]).map(r=>`<div class="item"><div class="t">${esc(r.name)}<small>${km(wayLen(r.pts))}${r.up?' · +'+r.up+' m':''} · ${esc(r.date)}</small></div><button data-act="loadroute" data-id="${esc(r.id)}">Apri</button><button data-act="delroute" data-id="${esc(r.id)}">Elimina</button></div>`).join('')||'<p class="muted">Nessun giro salvato.</p>');
   }
   else if(panel==='rec'){
-    if(recording){const s=(Date.now()-rec.start)/1000;const hh=Math.floor(s/3600),mm=Math.floor(s%3600/60);
-      h=`<div class="stats"><div><b>${km(rec.dist)}</b><span>percorsi</span></div><div><b>${hh}:${String(mm).padStart(2,'0')}</b><span>tempo</span></div><div><b>${rec.pts.length}</b><span>punti GPS</span></div></div>
-      ${(()=>{const w=rec.curId&&ways.get(rec.curId);if(!w)return '<p class="muted">Sei fuori dai sentieri in mappa (o non ancora caricati qui).</p>';const t=w.w.tags||{};return `<p><b>Sei su:</b> ${esc(t.name||(w.road?'Strada':GR[gradeOf(t)][0]))}${t['mtb:scale']!=null?' · S'+esc(t['mtb:scale']):''}</p>`})()}
+    let rh='';
+    if(recording){const sec=(Date.now()-rec.start)/1000;const hh=Math.floor(sec/3600),mm=Math.floor(sec%3600/60);
+      rh=`<div class="stats"><div><b>${km(rec.dist)}</b><span>percorsi</span></div><div><b>${hh}:${String(mm).padStart(2,'0')}</b><span>tempo</span></div><div><b>${rec.pts.length}</b><span>punti GPS</span></div></div>
+      ${(()=>{const w=rec.curId&&ways.get(rec.curId);if(!w)return '<p class="muted">Sei fuori dai sentieri in mappa (o non ancora caricati qui).</p>';const tg=w.w.tags||{};return `<p><b>Sei su:</b> ${esc(tg.name||(w.road?'Strada':GR[gradeOf(tg)][0]))}${tg['mtb:scale']!=null?' · S'+esc(tg['mtb:scale']):''}</p>`})()}
       <button class="btn a" data-act="stoprec" style="width:100%">Ferma e salva</button>
-      <p class="muted">Tieni l’app aperta: se il browser va in secondo piano o lo schermo si spegne, il telefono può sospendere il GPS.</p>`}
-    else h=`<button class="btn p" data-act="startrec" style="width:100%">Inizia a registrare</button>
-      <p class="muted">Registra mentre giri. Quando fermi, la traccia viene agganciata ai sentieri della mappa: il GPS “ballerino” diventa una linea pulita sul sentiero vero. I pezzi fuori da ogni sentiero restano rossi tratteggiati: potrebbero essere sentieri non ancora in mappa. Poi la esporti in GPX per Strava, Komoot o un GPS.</p>`;
-    h+=`<h3>Uscite e tracce</h3><div class="row"><button class="btn" data-act="importgpx">Importa GPX</button></div>`+
-      (store.get('mtb.tracks',[]).map((t,i)=>`<div class="item"><div class="t">${esc(t.name)}<small>${km(t.dist||0)} · ${new Date(t.start).toLocaleDateString('it-IT')}${t.imported?' · importata':''}${t.share!=null?' · '+Math.round(t.share*100)+'% su sentieri':''}</small></div><button data-act="showtr" data-i="${i}">Vedi</button><button data-act="snaptr" data-i="${i}">Aggancia</button><button data-act="gpxtr" data-i="${i}">GPX</button><button data-act="deltr" data-i="${i}">Elimina</button></div>`).join('')||'<p class="muted">Ancora nessuna uscita.</p>');
+      <p class="muted">Tieni l’app aperta: se lo schermo si spegne il telefono può sospendere il GPS.</p>`}
+    else rh=`<button class="btn" data-act="startrec" style="width:100%">Inizia a registrare col telefono</button>`;
+    h=`<button class="btn p" data-act="importgpx" style="width:100%">Importa uscite dal Garmin (GPX)</button>
+    <details style="margin:8px 0"><summary class="muted">Come prendere il GPX da Garmin Connect</summary><p class="muted">Dal sito connect.garmin.com apri l’attività → ingranaggio in alto a destra → <b>Export to GPX</b>. Puoi importare più file insieme: l’app aggancia ogni uscita ai sentieri e calcola le statistiche.</p></details>
+    <h3>Le mie uscite</h3>`+(tracks.map((t,i)=>{const st=t.stats;return `<div class="item"><div class="t"><b>${esc(t.name)}</b><small>${new Date(t.start).toLocaleDateString('it-IT')} · ${km(t.dist||0)}${st&&st.up?' · +'+st.up+' m':''}${st&&st.dist?' · '+Math.round(st.trail/st.dist*100)+'% sentiero':''}</small></div><button data-act="showtr" data-i="${i}">Apri</button></div>`}).join('')||'<p class="muted">Nessuna uscita. Importa il GPX della tua prossima uscita col Garmin.</p>')+
+    `<details ${recording?'open':''} style="margin-top:14px"><summary class="muted">Registra col telefono (quando non hai il Garmin)</summary>${rh}</details>`;
+  }
+  else if(panel==='track'){const t=tracks[curTr];
+    if(!t)h='<p class="muted">Uscita non trovata.</p>';
+    else{const st=t.stats;const bar=(lab,m,tot,c,dash)=>`<div style="margin:6px 0"><div class="row" style="justify-content:space-between;margin:0"><span>${lab}</span><span class="muted">${km(m)} · ${tot?Math.round(m/tot*100):0}%</span></div><div class="bar"><span style="width:${tot?(m/tot*100).toFixed(1):0}%;background:${c}${dash?';opacity:.6':''}"></span></div></div>`;
+      h=`<p style="margin:0 0 4px"><b>${esc(t.name)}</b></p><p class="muted" style="margin:0">${new Date(t.start).toLocaleString('it-IT',{dateStyle:'full',timeStyle:'short'})}</p>
+      <div class="stats"><div><b>${km(st?st.dist:t.dist||0)}</b><span>distanza</span></div><div><b>${st&&st.up?'+'+st.up+' m':'–'}</b><span>salita</span></div><div><b>${st&&st.dur?durFmt(st.dur):'–'}</b><span>tempo</span></div></div>`;
+      if(!st)h+=`<p class="muted">Statistiche non ancora calcolate: tocca “Riaggancia”.</p>`;
+      else{
+        h+=`<h3>Su cosa hai pedalato</h3>${bar('Sentieri e carrarecce',st.trail,st.dist,'#2b9348')}${bar('Strade',st.road,st.dist,'#868e96')}${bar('Fuori dalla mappa (da esplorare?)',st.off,st.dist,'#c92a2a',1)}`;
+        const gk=Object.keys(GR).filter(k=>st.grades[k]);
+        if(gk.length)h+=`<h3>Difficoltà dei sentieri</h3>`+gk.map(k=>bar(GR[k][0],st.grades[k],st.trail,GR[k][1])).join('');
+        if(st.named.length)h+=`<h3>Sentieri percorsi</h3>`+st.named.map(([n,g,m])=>`<div class="item"><span class="dot" style="background:${(GR[g]||GR.na)[1]}"></span><div class="t">${esc(n)}<small>${esc((GR[g]||GR.na)[0])} · ${km(m)}</small></div></div>`).join('');
+        h+=`<p class="muted">Dislivello calcolato dall’altimetro del GPS. In rosso tratteggiato sulla mappa i pezzi fuori da ogni sentiero conosciuto.</p>`}
+      h+=`<div class="row"><button class="btn p" data-act="mapTr" data-i="${curTr}">Vedi sulla mappa</button><button class="btn" data-act="snaptr" data-i="${curTr}">Riaggancia</button><button class="btn" data-act="gpxtr" data-i="${curTr}">GPX</button><button class="btn d" data-act="deltr" data-i="${curTr}">Elimina</button></div>
+      <div class="row"><button class="btn" data-act="backtr">← Tutte le uscite</button></div>`}
   }
   else if(panel==='notes'){
     h=`<button class="btn p" data-act="newnote" style="width:100%">Aggiungi una nota sulla mappa</button>
@@ -556,16 +609,18 @@ function act(a,el){
   else if(a==='startrec')startRec();
   else if(a==='stoprec')stopRec();
   else if(a==='importgpx'){fileMode='gpx';$('#fileIn').click()}
-  else if(a==='snaptr'){const tr=store.get('mtb.tracks',[]);const t=tr[i];if(t)snapTrack(t).then(()=>{store.set('mtb.tracks',tr);showTrack(t);toast(Math.round(t.share*100)+'% della traccia su sentieri')})}
+  else if(a==='snaptr'){const t=tracks[i];if(t)snapTrack(t).then(()=>{saveTracks();openTrack(i);toast('Traccia riagganciata')})}
   else if(a==='offnote'){map.closePopup();openNote(null,[+el.dataset.lat,+el.dataset.lng])}
-  else if(a==='showtr'){const t=store.get('mtb.tracks',[])[i];if(t)showTrack(t)}
-  else if(a==='gpxtr'){const t=store.get('mtb.tracks',[])[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
-  else if(a==='deltr'){const tr=store.get('mtb.tracks',[]);tr.splice(i,1);store.set('mtb.tracks',tr);shown.clearLayers();renderPanel()}
+  else if(a==='showtr'){if(tracks[i])openTrack(i)}
+  else if(a==='mapTr'){if(tracks[i])showTrack(tracks[i])}
+  else if(a==='gpxtr'){const t=tracks[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
+  else if(a==='deltr'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}tracks.splice(i,1);saveTracks();shown.clearLayers();openPanel('rec')}
+  else if(a==='backtr')openPanel('rec');
   else if(a==='newnote'){closePanel();setMode('note')}
   else if(a==='gonote'){const n=notes.find(x=>x.id===id);if(n){map.setView([n.lat,n.lng],16);openNote(n.id)}}
   else if(a==='savenote'){draftNote.st=$('#nst').value;draftNote.txt=$('#ntxt').value.trim();const k=notes.findIndex(n=>n.id===draftNote.id);if(k>=0)notes[k]=draftNote;else notes.push(draftNote);store.set('mtb.notes',notes);drawNotes();toast('Nota salvata');openPanel('notes')}
   else if(a==='delnote'){notes=notes.filter(n=>n.id!==draftNote.id);store.set('mtb.notes',notes);drawNotes();openPanel('notes')}
-  else if(a==='backup')download('sentieri-mtb-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({notes,routes:store.get('mtb.routes',[]),tracks:store.get('mtb.tracks',[])}),'application/json');
+  else if(a==='backup')download('sentieri-mtb-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({notes,routes:store.get('mtb.routes',[]),tracks}),'application/json');
   else if(a==='restore'){fileMode='json';$('#fileIn').click()}
 }
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el){e.preventDefault();act(el.dataset.act,el)}});
@@ -573,9 +628,10 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 /* ---------- AVVIO ---------- */
 redrawRoute();
 const draft=store.get('mtb.recDraft',null);
-if(draft&&draft.pts&&draft.pts.length>1){const tr=store.get('mtb.tracks',[]);draft.name+=' (recuperata)';draft.end=draft.pts[draft.pts.length-1][3];tr.unshift(draft);store.set('mtb.tracks',tr);try{localStorage.removeItem('mtb.recDraft')}catch(e){}toast('Ho recuperato un’uscita interrotta')}
+if(draft&&draft.pts&&draft.pts.length>1){tracksReady.then(()=>{draft.name+=' (recuperata)';draft.end=draft.pts[draft.pts.length-1][3];tracks.unshift(draft);saveTracks()});try{localStorage.removeItem('mtb.recDraft')}catch(e){}toast('Ho recuperato un’uscita interrotta')}
 setTimeout(async()=>{if(auto)await loadTrails(false);loadParks()},600);
 setInterval(()=>{if(recording&&panel==='rec')renderPanel()},30000);
+tracksReady.then(()=>{if(panel==='rec')renderPanel()});
 }
 </script>
 </body>

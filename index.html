@@ -186,11 +186,20 @@ const tk=(x,y)=>x+'_'+y;
 function tilesIn(b){const r=[];for(let x=Math.floor(b.getWest()/TS);x<=Math.floor(b.getEast()/TS);x++)for(let y=Math.floor(b.getSouth()/TS);y<=Math.floor(b.getNorth()/TS);y++)r.push(tk(x,y));return r}
 function tilesOfPts(pts){const s=new Set();pts.forEach(p=>s.add(tk(Math.floor(p[1]/TS),Math.floor(p[0]/TS))));return [...s]}
 const inLoaded=b=>tilesIn(b).every(k=>tLoaded.has(k));
+/* sentieri già scaricati nel repository GitHub (data/), aggiornati ogni settimana: se ci sono, si usano quelli */
+const LOCAL=fetch('data/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>j&&{...j,set:new Set(j.tiles)}).catch(()=>null);
+function inLocalArea(ix,k){const [x,y]=k.split('_').map(Number);const [S,W,N,E]=ix.bbox;return (x+1)*TS>W&&x*TS<E&&(y+1)*TS>S&&y*TS<N}
+async function localTile(k){
+  const ix=await LOCAL;if(!ix||ix.ts!==TS||!inLocalArea(ix,k))return null;
+  if(!ix.set.has(k))return [];
+  const r=await fetch('data/tiles/'+k+'.json');if(!r.ok)throw new Error('file '+k+' non trovato');
+  return (await r.json()).map(w=>{const g=[];for(let i=0;i<w.g.length;i+=2)g.push({lat:w.g[i],lon:w.g[i+1]});return {id:w.id,tags:w.t,geometry:g}});
+}
 function loadTile(k){
   if(tLoaded.has(k))return Promise.resolve(true);if(tPending.has(k))return tPending.get(k);
   const [x,y]=k.split('_').map(Number);const bb=[y*TS,x*TS,(y+1)*TS,(x+1)*TS].map(n=>n.toFixed(4)).join(',');
   const q=`[out:json][timeout:25];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
-  const pr=(async()=>{let el=await cacheGet(k);if(!el){el=(await overpass(q)).elements;cachePut(k,el)}return el})().then(el=>{for(const w of el){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
+  const pr=(async()=>{let el=await localTile(k);if(el)return el;el=await cacheGet(k);if(!el){el=(await overpass(q)).elements;cachePut(k,el)}return el})().then(el=>{for(const w of el){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
     .catch(e=>{lastErr=e.message;return false}).finally(()=>tPending.delete(k));
   tPending.set(k,pr);return pr;
 }
@@ -199,11 +208,16 @@ async function loadTiles(keys){
   const c=map.getCenter();const ctr=k=>{const [x,y]=k.split('_').map(Number);return Math.hypot((x+.5)*TS-c.lng,(y+.5)*TS-c.lat)};
   keys.sort((a,b)=>ctr(a)-ctr(b)); /* prima i riquadri al centro dello schermo */
   let ok=0,n=0;setStatus(`Carico i sentieri… 0/${keys.length}`,true);
-  for(const k of keys){if(await loadTile(k))ok++;n++;setStatus(`Carico i sentieri… ${n}/${keys.length}${n>ok?' ('+(n-ok)+' non riusciti: '+lastErr+')':''}`,true)}
+  const ix=await LOCAL;
+  if(ix){const loc=keys.filter(k=>inLocalArea(ix,k));keys=keys.filter(k=>!inLocalArea(ix,k));
+    const res=await Promise.all(loc.map(k=>loadTile(k)));res.forEach(r=>{n++;if(r)ok++});
+    if(!keys.length){const tot=[...ways.values()].filter(o=>!o.road).length;setStatus(`${tot} sentieri · dati del ${ix.updated}`);return ok===n}}
+  const total=n+keys.length;
+  for(const k of keys){if(await loadTile(k))ok++;n++;setStatus(`Carico i sentieri… ${n}/${total}${n>ok?' ('+(n-ok)+' non riusciti: '+lastErr+')':''}`,true)}
   const tot=[...ways.values()].filter(o=>!o.road).length;
-  if(ok<keys.length){setStatus(`${tot} sentieri · alcune zone non caricate`);toast('Server dei sentieri lento ('+lastErr+'). Riprova tra poco.')}
+  if(ok<total){setStatus(`${tot} sentieri · alcune zone non caricate`);toast('Server dei sentieri lento ('+lastErr+'). Riprova tra poco.')}
   else setStatus(`${tot} sentieri sulla mappa`);
-  return ok===keys.length;
+  return ok===total;
 }
 async function loadTrails(force,area){
   if(!area&&map.getZoom()<13){if(force)toast('Avvicinati (zoom 13 o più) per caricare i sentieri');return false}
@@ -215,8 +229,15 @@ let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=13)mt=setT
 
 /* ---------- PARCHI ---------- */
 const parks=L.layerGroup();const parkSeen=new Set();let parksOn=store.get('mtb.parks',true);if(parksOn)parks.addTo(map);
+let localParksDone=false;
+function drawPark(id,nm,segs){if(parkSeen.has(id)||!segs.length)return;parkSeen.add(id);
+  L.polyline(segs,{color:'#9c36b5',weight:3,dashArray:'2 7',opacity:.85}).bindPopup(`<div class="pop"><h4>${esc(nm)}</h4><div>Confine di area protetta. Controlla il regolamento: in alcune zone (es. cuore del Parco del Mercantour) la bici è vietata.</div></div>`).addTo(parks)}
 async function loadParks(){
-  if(!parksOn||map.getZoom()<9)return;const b=map.getBounds().pad(.3);
+  if(!parksOn)return;
+  const ix=await LOCAL;
+  if(ix&&!localParksDone){try{const r=await fetch('data/parks.json');if(r.ok){(await r.json()).forEach(p=>drawPark(p.id,p.name,p.segs.map(f=>{const o=[];for(let i=0;i<f.length;i+=2)o.push([f[i],f[i+1]]);return o})));localParksDone=true}}catch(e){}}
+  if(ix){const c=map.getCenter(),[S,W,N,E]=ix.bbox;if(c.lat>S&&c.lat<N&&c.lng>W&&c.lng<E)return}
+  if(map.getZoom()<9)return;const b=map.getBounds().pad(.3);
   const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(3)).join(',');
   try{const j=await overpass(`[out:json][timeout:40];(rel["boundary"~"^(national_park|protected_area)$"](${bb});rel["leisure"="nature_reserve"](${bb}););out tags geom;`);
     for(const r of j.elements){if(parkSeen.has(r.id))continue;parkSeen.add(r.id);const nm=(r.tags&&r.tags.name)||'Area protetta';

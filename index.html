@@ -93,6 +93,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 {
+const APP_VER='2026-12-01.8';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
@@ -574,6 +575,16 @@ async function downloadOffline(){
 }
 async function clearOffline(){try{await caches.delete('mtb-tiles');toast('Mappe scaricate cancellate')}catch(e){}storageInfo()}
 
+/* ---------- AGGIORNAMENTI: controlla se su GitHub c'è una versione nuova ---------- */
+async function checkUpdate(){
+  try{const r=await fetch('index.html?u='+Date.now(),{cache:'no-store'});if(!r.ok)return;const m=(await r.text()).match(/APP_VER='([^']+)'/);
+    if(m&&m[1]!==APP_VER&&!document.getElementById('upd')){const d=document.createElement('button');d.id='upd';d.className='btn a';d.textContent='Nuova versione disponibile · tocca per aggiornare';
+      d.style.cssText='position:fixed;z-index:1200;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top));box-shadow:0 2px 10px rgba(0,0,0,.25);white-space:nowrap';
+      d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}
+}
+setTimeout(checkUpdate,3000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+
 /* ---------- PANNELLI ---------- */
 let panel=null,mode=null;
 function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';return}
@@ -696,7 +707,8 @@ function renderPanel(){
     <p class="muted">${off.usage!=null?'Spazio usato dall’app: '+Math.round(off.usage/1048576)+' MB':''}</p>
     <h3>Telefono ↔ computer</h3><p class="muted">I dati (note, giri, uscite) restano in questo browser. Per averli anche sull’altro dispositivo esporta il backup e importalo di là.</p>
     <div class="row"><button class="btn" data-act="backup">Esporta backup</button><button class="btn" data-act="restore">Importa backup</button></div>
-    <h3>Da dove vengono i dati</h3><p class="muted">Sentieri: OpenStreetMap (Overpass). Mappe storiche: IGN Géoplateforme (Francia) e Regione Piemonte (CTR e foto aeree). Quote: Open-Meteo. Un sentiero sulla mappa non garantisce che sia percorribile o aperto alle bici: verifica sempre sul posto.</p>`;
+    <h3>Da dove vengono i dati</h3><p class="muted">Sentieri: OpenStreetMap (Overpass). Mappe storiche: IGN Géoplateforme (Francia) e Regione Piemonte (CTR e foto aeree). Quote: Open-Meteo. Un sentiero sulla mappa non garantisce che sia percorribile o aperto alle bici: verifica sempre sul posto.</p>
+    <p class="muted">Versione app: ${APP_VER}</p>`;
   }
   B.innerHTML=h;
   if(panel==='note'&&draftNote)$('#ntxt').value=draftNote.txt||'';

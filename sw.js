@@ -2,7 +2,7 @@
    - pagine e dati dell'app: prima la rete (così gli aggiornamenti arrivano subito), senza rete la copia salvata
    - riquadri delle mappe: prima la copia salvata, altrimenti la rete (e li salva)
    - librerie e font: prima la copia salvata */
-const APP = 'mtb-app-v1', TILES = 'mtb-tiles', LIBS = 'mtb-libs-v1';
+const APP = 'mtb-app-v2', TILES = 'mtb-tiles', LIBS = 'mtb-libs-v1';
 const TILE_HOSTS = /(^|\.)tile\.opentopomap\.org$|tile-cyclosm\.openstreetmap\.fr$|server\.arcgisonline\.com$|^tile\.openstreetmap\.org$|^data\.geopf\.fr$|^geomap\.reteunitaria\.piemonte\.it$|^tile\.waymarkedtrails\.org$/;
 const LIB_HOSTS = /^unpkg\.com$|^fonts\.googleapis\.com$|^fonts\.gstatic\.com$/;
 
@@ -23,7 +23,8 @@ async function cacheFirst(cacheName, req) {
 async function networkFirst(req) {
   const c = await caches.open(APP);
   try {
-    const r = await fetch(req);
+    /* no-cache: chiede sempre a GitHub se il file è cambiato (salta i 10 minuti di memoria del browser) */
+    const r = await fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' });
     if (r.ok) c.put(req, r.clone()).catch(() => {});
     return r;
   } catch (err) {

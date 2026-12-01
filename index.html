@@ -184,6 +184,7 @@ function wayPopup(w,ll){
   const rows=Object.entries(LBL).filter(([k])=>t[k]).map(([k,l])=>`<tr><td>${esc(l)}</td><td>${esc(t[k])}</td></tr>`).join('');
   const no=t.bicycle==='no'||t.access==='no'||t.access==='private';
   return `<div class="pop"><h4>${esc(t.name||GR[g][0])}</h4>
+  <div style="margin:-2px 0 4px;font-weight:600;color:${ridden.has(w.id)?'#b08900':'#4d6b5c'}">${ridden.has(w.id)?'Già percorso in una tua uscita':'Mai percorso'}</div>
   <table><tr><td>Grado MTB</td><td>${esc(t['mtb:scale']??'non indicato')}</td></tr><tr><td>Lunghezza</td><td>${km(wayLen(ll))}</td></tr>${rows}</table>
   ${no?`<div class="warn">Accesso bici vietato o privato (${esc(t.bicycle==='no'?'bicycle=no':t.access)})</div>`:''}
   <div class="acts"><button data-act="addway" data-id="${w.id}">Aggiungi al giro</button><button data-act="notehere" data-id="${w.id}">Nota qui</button><a href="https://www.openstreetmap.org/way/${w.id}" target="_blank" rel="noopener">Apri in OSM</a></div></div>`;
@@ -211,7 +212,8 @@ function loadTile(k){
     .catch(e=>{lastErr=e.message;return false}).finally(()=>tPending.delete(k));
   tPending.set(k,pr);return pr;
 }
-async function loadTiles(keys){
+async function loadTiles(keys){const r=await loadTiles0(keys);if(ridden.size)refreshDone();return r}
+async function loadTiles0(keys){
   keys=keys.filter(k=>!tLoaded.has(k));if(!keys.length)return true;
   const c=map.getCenter();const ctr=k=>{const [x,y]=k.split('_').map(Number);return Math.hypot((x+.5)*TS-c.lng,(y+.5)*TS-c.lat)};
   keys.sort((a,b)=>ctr(a)-ctr(b)); /* prima i riquadri al centro dello schermo */
@@ -286,38 +288,62 @@ async function stopRec(){
   if(r&&r.pts.length>1){
     const t={name:r.name,start:r.start,end:Date.now(),raw:r.pts,pts:r.pts,dist:r.dist};
     await snapTrack(t);
-    tracks.unshift(t);saveTracks();
+    tracks.unshift(t);saveTracks();computeRidden();
     toast('Uscita salvata: '+km(t.dist)+(t.share!=null?' · '+Math.round(t.share*100)+'% su sentieri':''));showTrack(t)}
   else toast('Traccia troppo corta, non salvata');
   try{localStorage.removeItem('mtb.recDraft')}catch(e){}
   renderPanel();
 }
 
+/* ---------- SENTIERI GIÀ FATTI ---------- */
+try{map.createPane('done').style.zIndex=395}catch(e){}
+const doneLayer=L.layerGroup().addTo(map);let ridden=new Set();let doneMode=store.get('mtb.doneMode','show');
+function computeRidden(){ridden=new Set();tracks.forEach(t=>((t.stats&&t.stats.ids)||[]).forEach(id=>ridden.add(id)));refreshDone()}
+function refreshDone(){
+  doneLayer.clearLayers();
+  for(const [id,o] of ways){if(!o.pl)continue;const did=ridden.has(id);
+    o.pl.setStyle({opacity:doneMode==='todo'&&did?.12:.9});
+    if(did&&doneMode==='show')L.polyline(o.ll,{pane:'done',color:'#ffd43b',weight:12,opacity:.8,interactive:false}).addTo(doneLayer)}
+}
+function riddenKm(){let m=0,n=0;for(const id of ridden){const o=ways.get(id);if(o&&!o.road){m+=wayLen(o.ll);n++}}return {m,n}}
+
 /* ---------- PERCORSO SUI SENTIERI (routing) ---------- */
 let snapPlan=store.get('mtb.snapPlan',true);
 let G=null,Gn=-1;const KC=new Map();
 const key=p=>{const k=p[0].toFixed(6)+','+p[1].toFixed(6);KC.set(k,p);return k};
-const cost=(o,d)=>o.road?d*1.6:d; /* preferisce i sentieri alle strade */
-function buildGraph(){
-  if(G&&Gn===ways.size)return;G=new Map();
-  const add=(a,b,d)=>{let x=G.get(a);if(!x)G.set(a,x=[]);x.push([b,d])};
-  for(const o of ways.values()){const ll=o.ll;for(let i=1;i<ll.length;i++){const a=key(ll[i-1]),b=key(ll[i]);const d=cost(o,map.distance(ll[i-1],ll[i]));add(a,b,d);add(b,a,d)}}
-  Gn=ways.size;
+/* costo di un tratto: le strade costano di più dei sentieri; i sentieri oltre la difficoltà scelta sono esclusi */
+let gOpt={maxG:9,roadK:1.6};const PLAN_OPT={maxG:9,roadK:1.6};
+function edgeCost(o,d){
+  if(o.road)return d*gOpt.roadK;const tg=o.w.tags||{};
+  const sc=tg['mtb:scale'];if(sc!=null){const n=parseInt(sc,10);if(!isNaN(n)&&n>gOpt.maxG)return Infinity}
+  if(tg.bicycle==='no'||tg.access==='no'||tg.access==='private')return d*20;
+  return d;
 }
-function shortest(sa,sb){
-  buildGraph();const ex=new Map();const addX=(a,b,d)=>{let x=ex.get(a);if(!x)ex.set(a,x=[]);x.push([b,d])};
-  const link=(s,id)=>{const o=ways.get(s.id),ll=o.ll,P=[s.lat,s.lng];[ll[s.i],ll[s.i+1]].forEach(q=>{const d=cost(o,map.distance(P,q));const k=key(q);addX(id,k,d);addX(k,id,d)})};
+let gKey='';
+function buildGraph(){
+  const k=gOpt.maxG+'/'+gOpt.roadK+'/'+ways.size;if(G&&gKey===k)return;G=new Map();
+  const add=(a,b,d,r)=>{let x=G.get(a);if(!x)G.set(a,x=[]);x.push([b,d,r])};
+  for(const o of ways.values()){const ll=o.ll,r=o.road?1:0;for(let i=1;i<ll.length;i++){const d=edgeCost(o,map.distance(ll[i-1],ll[i]));if(!isFinite(d))continue;const a=key(ll[i-1]),b=key(ll[i]);add(a,b,d,r);add(b,a,d,r)}}
+  gKey=k;
+}
+/* percorso più breve tra due punti agganciati; pen = tratti già usati (costano 4 volte tanto) */
+function shortest(sa,sb,pen){
+  buildGraph();const ex=new Map();const addX=(a,b,d,r)=>{let x=ex.get(a);if(!x)ex.set(a,x=[]);x.push([b,d,r])};
+  const link=(s,id)=>{const o=ways.get(s.id),ll=o.ll,P=[s.lat,s.lng],r=o.road?1:0;[ll[s.i],ll[s.i+1]].forEach(q=>{const d=edgeCost(o,map.distance(P,q));if(!isFinite(d))return;const k=key(q);addX(id,k,d,r);addX(k,id,d,r)})};
   link(sa,'A');link(sb,'B');
-  if(sa.id===sb.id&&sa.i===sb.i){const d=map.distance([sa.lat,sa.lng],[sb.lat,sb.lng]);addX('A','B',d)}
-  const dist=new Map([['A',0]]),prev=new Map(),h=[[0,'A']];
+  if(sa.id===sb.id&&sa.i===sb.i){const d=map.distance([sa.lat,sa.lng],[sb.lat,sb.lng]);addX('A','B',d,ways.get(sa.id).road?1:0)}
+  const dist=new Map([['A',0]]),prev=new Map(),prevR=new Map(),h=[[0,'A']];
   const push=(it)=>{h.push(it);let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p}};
   const pop=()=>{const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m}}return top};
   let steps=0;
-  while(h.length&&steps++<300000){const [d,u]=pop();if(u==='B')break;if(d>dist.get(u))continue;
-    for(const [v,w] of (G.get(u)||[]).concat(ex.get(u)||[])){const nd=d+w;if(nd<(dist.has(v)?dist.get(v):Infinity)){dist.set(v,nd);prev.set(v,u);push([nd,v])}}}
+  while(h.length&&steps++<400000){const [d,u]=pop();if(u==='B')break;if(d>dist.get(u))continue;
+    for(const [v,w0,r] of (G.get(u)||[]).concat(ex.get(u)||[])){const w=pen&&pen.has(u+'|'+v)?w0*4:w0;const nd=d+w;if(nd<(dist.has(v)?dist.get(v):Infinity)){dist.set(v,nd);prev.set(v,u);prevR.set(v,r);push([nd,v])}}}
   if(!prev.has('B'))return null;
-  const path=[];for(let u='B';u;u=prev.get(u))path.push(u==='A'?[sa.lat,sa.lng]:u==='B'?[sb.lat,sb.lng]:KC.get(u));
-  return path.reverse();
+  const ks=[];for(let u='B';u;u=prev.get(u))ks.push(u);ks.reverse();
+  const pt=u=>u==='A'?[sa.lat,sa.lng]:u==='B'?[sb.lat,sb.lng]:KC.get(u);
+  const path=ks.map(pt);let len=0,road=0,reused=0;const edges=[];
+  for(let i=1;i<ks.length;i++){const d=map.distance(pt(ks[i-1]),pt(ks[i]));len+=d;if(prevR.get(ks[i]))road+=d;const e=ks[i-1]+'|'+ks[i];edges.push(e,ks[i]+'|'+ks[i-1]);if(pen&&pen.has(e))reused+=d}
+  return {path,edges,len,road,reused};
 }
 async function planClick(ll){
   if(!snapPlan){undo.push(route.length);route.push(ll);redrawRoute();return}
@@ -330,8 +356,8 @@ async function planClick(ll){
   const P=[+s.lat.toFixed(6),+s.lng.toFixed(6)];
   undo.push(route.length);
   if(!last){route=[P];redrawRoute();return}
-  const s0=nearest(last[0],last[1],60);const seg=s0&&shortest(s0,s);
-  if(seg){route=route.concat(seg.slice(1).map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]));redrawRoute()}
+  gOpt=PLAN_OPT;const s0=nearest(last[0],last[1],60);const seg=s0&&shortest(s0,s);
+  if(seg){route=route.concat(seg.path.slice(1).map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]));redrawRoute()}
   else{route.push(P);redrawRoute();toast('Sentieri non collegati qui: tratto in linea dritta')}
 }
 
@@ -370,16 +396,17 @@ function matchTrack(raw){
   return {pts:clean,share:raw.length?on/raw.length:0,wid};
 }
 function trackStats(raw,wid){
-  const st={dist:0,up:0,dn:0,dur:0,road:0,off:0,trail:0,grades:{},named:{}};
+  const st={dist:0,up:0,dn:0,dur:0,road:0,off:0,trail:0,grades:{},named:{}};const ids=new Set();
   for(let i=1;i<raw.length;i++){const d=map.distance(raw[i-1],raw[i]);st.dist+=d;const id=wid[i];
     if(id==null){st.off+=d;continue}const o=ways.get(id);if(!o)continue;
     if(o.road){st.road+=d;continue}
-    st.trail+=d;const tg=o.w.tags||{};const g=gradeOf(tg);st.grades[g]=(st.grades[g]||0)+d;
+    st.trail+=d;ids.add(id);const tg=o.w.tags||{};const g=gradeOf(tg);st.grades[g]=(st.grades[g]||0)+d;
     const nm=tg.name||(tg.ref?'Sentiero '+tg.ref:'');if(nm){const k=nm+'|'+g;st.named[k]=(st.named[k]||0)+d}}
   let base=null;for(const p of raw){if(p[2]==null)continue;if(base==null){base=p[2];continue}const dz=p[2]-base;if(dz>=4){st.up+=dz;base=p[2]}else if(dz<=-4){st.dn-=dz;base=p[2]}}
   const ts=raw.map(p=>p[3]).filter(Boolean);if(ts.length>1)st.dur=ts[ts.length-1]-ts[0];
   st.named=Object.entries(st.named).filter(([,m])=>m>=150).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,m])=>{const [n,g]=k.split('|');return [n,g,Math.round(m)]});
   ['dist','up','dn','road','off','trail'].forEach(k=>st[k]=Math.round(st[k]));Object.keys(st.grades).forEach(k=>st.grades[k]=Math.round(st.grades[k]));
+  st.ids=[...ids];
   return st;
 }
 async function snapTrack(t){
@@ -404,17 +431,66 @@ function addToRoute(ll){
   else{const end=route[route.length-1];const dA=map.distance(end,ll[0]),dB=map.distance(end,ll[ll.length-1]);route=route.concat(dB<dA?ll.slice().reverse():ll)}
   redrawRoute();toast('Tratto aggiunto · giro '+km(routeLen()));
 }
+async function elevOf(pts){
+  const tot=wayLen(pts);const N=Math.min(100,Math.max(2,Math.round(tot/50)));
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+map.distance(pts[i-1],pts[i]));
+  const samp=[];for(let k=0;k<N;k++){const d=tot*k/(N-1);let i=1;while(i<cum.length-1&&cum[i]<d)i++;const f=cum[i]===cum[i-1]?0:(d-cum[i-1])/(cum[i]-cum[i-1]);samp.push([pts[i-1][0]+(pts[i][0]-pts[i-1][0])*f,pts[i-1][1]+(pts[i][1]-pts[i-1][1])*f,d])}
+  const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+samp.map(s=>s[0].toFixed(5)).join(',')+'&longitude='+samp.map(s=>s[1].toFixed(5)).join(','));
+  if(!r.ok)throw new Error('quote non disponibili');const e=(await r.json()).elevation;
+  let up=0,dn=0;for(let i=1;i<e.length;i++){const d=e[i]-e[i-1];if(d>0)up+=d;else dn-=d}
+  return {e,d:samp.map(s=>s[2]),up,dn,min:Math.min(...e),max:Math.max(...e)};
+}
 async function calcElev(){
-  if(route.length<2)return;const tot=routeLen();const N=Math.min(100,Math.max(2,Math.round(tot/50)));
-  const cum=[0];for(let i=1;i<route.length;i++)cum.push(cum[i-1]+map.distance(route[i-1],route[i]));
-  const samp=[];for(let k=0;k<N;k++){const d=tot*k/(N-1);let i=1;while(i<cum.length-1&&cum[i]<d)i++;const f=cum[i]===cum[i-1]?0:(d-cum[i-1])/(cum[i]-cum[i-1]);samp.push([route[i-1][0]+(route[i][0]-route[i-1][0])*f,route[i-1][1]+(route[i][1]-route[i-1][1])*f,d])}
-  setStatus('Calcolo il dislivello…',true);
-  try{const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+samp.map(s=>s[0].toFixed(5)).join(',')+'&longitude='+samp.map(s=>s[1].toFixed(5)).join(','));const j=await r.json();
-    const e=j.elevation;let up=0,dn=0;for(let i=1;i<e.length;i++){const d=e[i]-e[i-1];if(d>0)up+=d;else dn-=d}
-    elev={e,d:samp.map(s=>s[2]),up,dn,min:Math.min(...e),max:Math.max(...e)};setStatus('Dislivello calcolato')}
+  if(route.length<2)return;setStatus('Calcolo il dislivello…',true);
+  try{elev=await elevOf(route);setStatus('Dislivello calcolato')}
   catch(e){toast('Dislivello non disponibile ora');setStatus('Sentieri MTB · Alpi del Mare')}
   renderPanel();
 }
+
+/* ---------- GIRO PROPOSTO (anelli automatici) ---------- */
+const DIRS=['nord','nord-est','est','sud-est','sud','sud-ovest','ovest','nord-ovest'];
+let prop={km:store.get('mtb.propKm',20),maxG:store.get('mtb.propG',2),pref:store.get('mtb.propPref','trail'),from:'center',res:null,busy:false};
+const propLayer=L.layerGroup().addTo(map);
+function offsetPt(p,d,th){return [p[0]+d*Math.cos(th)/111320,p[1]+d*Math.sin(th)/(111320*Math.cos(p[0]*Math.PI/180))]}
+function nearestAround(p,toward){
+  for(const f of [1,.85,.7,.55,.4]){const q=[toward[0]+(p[0]-toward[0])*f,toward[1]+(p[1]-toward[1])*f];const m=nearest(q[0],q[1],220);if(m)return m}
+  return null;
+}
+async function proposeLoops(start,km_,maxG,pref){
+  const tgt=km_*1000;const leg=tgt/3/1.3;
+  gOpt={maxG,roadK:pref==='trail'?3.5:1.3};
+  setStatus('Carico i sentieri della zona…',true);
+  const area=L.latLng(start[0],start[1]).toBounds(leg*2.4);
+  const keys=tilesIn(area);if(keys.length>60)throw new Error('giro troppo lungo per questa zona');
+  await loadTiles(keys);
+  const s0=nearest(start[0],start[1],220)||nearestAround(start,start);
+  if(!s0)throw new Error('nessun sentiero vicino al punto di partenza');
+  const S=[s0.lat,s0.lng];const cands=[];
+  setStatus('Cerco i giri…',true);await new Promise(r=>setTimeout(r,30));
+  for(let k=0;k<8;k++)for(const f of [1,.75]){
+    const th=k*Math.PI/4,d=leg*f;
+    const sa=nearestAround(offsetPt(S,d,th-Math.PI/6),S),sb=nearestAround(offsetPt(S,d,th+Math.PI/6),S);
+    if(!sa||!sb)continue;
+    const pen=new Set();let path=[S],len=0,road=0,reused=0,ok=true;
+    for(const [a,b] of [[s0,sa],[sa,sb],[sb,s0]]){const r=shortest(a,b,pen);if(!r){ok=false;break}
+      path=path.concat(r.path.slice(1));len+=r.len;road+=r.road;reused+=r.reused;r.edges.forEach(e=>pen.add(e))}
+    if(!ok||len<300)continue;
+    const score=Math.abs(len-tgt)/tgt+(road/len)*(pref==='trail'?1.2:.4)+1.5*(reused/len);
+    cands.push({k,dir:DIRS[k],path,len,road,reused,score});
+    await new Promise(r=>setTimeout(r,0));
+  }
+  gOpt=PLAN_OPT;
+  cands.sort((a,b)=>a.score-b.score);
+  const out=[];for(const c of cands){if(out.some(o=>o.k===c.k||Math.abs(o.len-c.len)/c.len<.03&&Math.abs(o.k-c.k)%7<=1))continue;out.push(c);if(out.length===3)break}
+  if(!out.length)throw new Error('non trovo anelli con questi filtri: prova un’altra difficoltà o un’altra distanza');
+  setStatus('Calcolo i dislivelli…',true);
+  for(const c of out){try{const e=await elevOf(c.path);c.up=Math.round(e.up)}catch(e){c.up=null}}
+  setStatus(`${out.length} giri trovati`);
+  return out;
+}
+const PCOL=['#7048e8','#0c8599','#e64980'];
+function drawProposals(){propLayer.clearLayers();(prop.res||[]).forEach((c,i)=>L.polyline(c.path,{color:PCOL[i],weight:5,opacity:.85,dashArray:'10 6'}).addTo(propLayer));
+  if(prop.res&&prop.res.length){const b=L.latLngBounds(prop.res.flatMap(c=>c.path));if(b.isValid())map.fitBounds(b,{padding:[30,30]})}}
 function profileSvg(){
   if(!elev)return'';const W=360,H=110,p=4;const {e,d,min,max}=elev;const tot=d[d.length-1]||1;const rg=Math.max(20,max-min);
   const pts=e.map((v,i)=>`${(p+(W-2*p)*d[i]/tot).toFixed(1)},${(H-18-(H-30)*(v-min)/rg).toFixed(1)}`).join(' ');
@@ -466,9 +542,37 @@ $('#fileIn').onchange=async e=>{const files=[...e.target.files];e.target.value='
       if(tracks.some(x=>x.start===t.start&&x.raw&&x.raw.length===t.raw.length)){toast('“'+t.name+'” è già tra le uscite');continue}
       setStatus(`Importo ${++n}/${files.length}: ${t.name}`,true);await snapTrack(t);tracks.push(t);last=t}
     catch(err){toast(f.name+': '+err.message)}}
-  tracks.sort((a,b)=>b.start-a.start);await saveTracks();
+  tracks.sort((a,b)=>b.start-a.start);await saveTracks();computeRidden();
   if(last)openTrack(tracks.indexOf(last));else renderPanel();
 };
+
+/* ---------- USO SENZA SEGNALE (offline) ---------- */
+let swOk=false;
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').then(()=>{swOk=true}).catch(()=>{})}
+let off={busy:false,done:0,tot:0,fail:0,stop:false,zmax:16,usage:null};
+function tileXY(lat,lng,z){const n=2**z;const x=Math.floor((lng+180)/360*n);const r=lat*Math.PI/180;const y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);return [x,y]}
+function tileUrl(l,x,y,z){const o=l.options||{};const sub=o.subdomains||'abc';const subs=typeof sub==='string'?sub.split(''):sub;
+  return l._url.replace('{s}',subs[Math.abs(x+y)%subs.length]).replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{r}','')}
+function offlineList(){
+  const b=map.getBounds();const ls=[BASE[baseKey].l,...histOn.map(k=>HIST[k].l)].filter(l=>l._url&&!l.wmsParams);const urls=[];
+  for(const l of ls){const mz=Math.min(off.zmax,(l.options&&(l.options.maxNativeZoom||l.options.maxZoom))||17);
+    for(let z=11;z<=mz;z++){const [x0,y0]=tileXY(b.getNorth(),b.getWest(),z),[x1,y1]=tileXY(b.getSouth(),b.getEast(),z);
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(tileUrl(l,x,y,z))}}
+  return urls;
+}
+async function storageInfo(){try{const e=await navigator.storage.estimate();off.usage=e.usage}catch(e){off.usage=null}if(panel==='more')renderPanel()}
+async function downloadOffline(){
+  if(!swOk){toast('Il salvataggio offline funziona solo dal sito (https), non dall’anteprima');return}
+  const urls=offlineList();if(urls.length>6000){toast('Zona troppo grande: avvicina la mappa o abbassa il dettaglio');return}
+  try{await navigator.storage.persist()}catch(e){}
+  off={...off,busy:true,done:0,tot:urls.length,fail:0,stop:false};renderPanel();
+  await loadTrails(true,map.getBounds()); /* i sentieri della zona finiscono nella memoria del telefono */
+  let i=0;const worker=async()=>{while(i<urls.length&&!off.stop){const u=urls[i++];
+    try{await fetch(u,{mode:'no-cors'})}catch(e){off.fail++}off.done++;if(off.done%20===0&&panel==='more')renderPanel()}};
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  off.busy=false;toast(off.stop?'Scaricamento interrotto':`Zona salvata: ${off.done-off.fail} riquadri di mappa`);storageInfo();
+}
+async function clearOffline(){try{await caches.delete('mtb-tiles');toast('Mappe scaricate cancellate')}catch(e){}storageInfo()}
 
 /* ---------- PANNELLI ---------- */
 let panel=null,mode=null;
@@ -476,8 +580,8 @@ function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';
   $('#modetxt').textContent=m==='plan'?'Tocca la mappa o un sentiero per costruire il giro':'Tocca la mappa dove mettere la nota';c.style.display='block'}
 $('#modeoff').onclick=()=>setMode(null);
 map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode==='plan'){planClick(ll)}else if(mode==='note'){setMode(null);openNote(null,ll)}});
-const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
-function openPanel(p){panel=p;$('#sheet').hidden=false;$('#stitle').textContent=TITLES[p];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderPanel()}
+const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',propose:'Giro proposto',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
+function openPanel(p){panel=p;if(p==='more')storageInfo();$('#sheet').hidden=false;$('#stitle').textContent=TITLES[p];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderPanel()}
 function closePanel(){panel=null;$('#sheet').hidden=true;document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'))}
 $('#sclose').onclick=closePanel;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(panel===b.dataset.p)closePanel();else{openPanel(b.dataset.p);if(b.dataset.p==='plan')setMode('plan')}});
@@ -508,7 +612,9 @@ function renderPanel(){
     <label class="chk"><input type="checkbox" id="autoChk" ${auto?'checked':''}> Carica in automatico quando sposti la mappa</label>
     <p class="muted">${seen.size} tratti caricati. Dati di OpenStreetMap: tocca un sentiero per i dettagli.</p>
     <h3>Mostra per difficoltà</h3>`+Object.entries(GR).map(([k,[n,c]])=>`<label class="chk"><input type="checkbox" data-g="${k}" ${gOn.includes(k)?'checked':''}><span class="sw ${k==='na'?'dash':''}" style="background:${c}"></span>${n}</label>`).join('')+
-    `<p class="muted">Molti vecchi sentieri non hanno ancora il grado MTB: sono quelli tratteggiati grigi, i più interessanti da esplorare.</p>`;
+    `<p class="muted">Molti vecchi sentieri non hanno ancora il grado MTB: sono quelli tratteggiati grigi, i più interessanti da esplorare.</p>
+    <h3>Sentieri che hai già fatto</h3>${(()=>{const r=riddenKm();return tracks.length?`<p class="muted">Nelle tue uscite hai percorso <b>${r.n}</b> tratti di sentiero diversi, <b>${km(r.m)}</b> (tra quelli caricati sulla mappa).</p>`:'<p class="muted">Importa le uscite del Garmin per vedere quali sentieri hai già fatto.</p>'})()}
+    ${[['show','Evidenziali in giallo'],['todo','Mostra solo quelli mai fatti'],['off','Non evidenziare']].map(([k,l])=>`<label class="chk"><input type="radio" name="done" data-done="${k}" ${doneMode===k?'checked':''}>${l}</label>`).join('')}`;
   }
   else if(panel==='maps'){
     h=`<h3>Mappa di base</h3>`+Object.entries(BASE).map(([k,o])=>`<label class="chk"><input type="radio" name="base" data-b="${k}" ${k===baseKey?'checked':''}>${o.n}</label>`).join('')+
@@ -520,7 +626,8 @@ function renderPanel(){
   }
   else if(panel==='plan'){
     const L0=routeLen();
-    h=`<label class="chk"><input type="checkbox" id="snapChk" ${snapPlan?'checked':''}> Segui i sentieri (il giro passa sui sentieri e sulle strade)</label>
+    h=`<button class="btn a" data-act="propose" style="width:100%">Proponimi un giro ad anello</button>
+    <label class="chk"><input type="checkbox" id="snapChk" ${snapPlan?'checked':''}> Segui i sentieri (il giro passa sui sentieri e sulle strade)</label>
     <p class="muted">Tocca la mappa dove vuoi passare: il giro va da un punto all'altro seguendo i sentieri, preferendoli alle strade. Togli la spunta per tracciare a linea dritta.</p>
     <div class="stats"><div><b>${km(L0)}</b><span>distanza</span></div><div><b>${elev?'+'+Math.round(elev.up)+' m':'–'}</b><span>salita</span></div><div><b>${elev?'−'+Math.round(elev.dn)+' m':'–'}</b><span>discesa</span></div></div>
     ${profileSvg()}
@@ -568,11 +675,28 @@ function renderPanel(){
     <p class="muted">${draftNote.lat.toFixed(5)}, ${draftNote.lng.toFixed(5)} · ${esc(draftNote.date)}</p>
     <div class="row"><button class="btn p" data-act="savenote">Salva nota</button>${notes.some(n=>n.id===draftNote.id)?'<button class="btn d" data-act="delnote">Elimina</button>':''}</div>`;
   }
+  else if(panel==='propose'){
+    h=`<p class="muted" style="margin-top:0">L’app cerca anelli sui sentieri che partono e tornano nello stesso punto.</p>
+    <label class="muted">Partenza</label><select id="pFrom"><option value="center" ${prop.from==='center'?'selected':''}>Centro della mappa (sposta la mappa dove vuoi partire)</option><option value="gps" ${prop.from==='gps'?'selected':''}>La mia posizione GPS</option></select>
+    <label class="muted" style="display:block;margin-top:10px">Lunghezza: <b id="pKmL">${prop.km} km</b></label><input type="range" id="pKm" min="5" max="60" step="1" value="${prop.km}">
+    <label class="muted" style="display:block;margin-top:6px">Difficoltà massima</label><select id="pG">${[[0,'S0 · facile'],[1,'Fino a S1'],[2,'Fino a S2'],[3,'Fino a S3'],[5,'Qualsiasi']].map(([v,l])=>`<option value="${v}" ${prop.maxG==v?'selected':''}>${l}</option>`).join('')}</select>
+    <label class="muted" style="display:block;margin-top:10px">Preferenza</label><select id="pPref"><option value="trail" ${prop.pref==='trail'?'selected':''}>Più sentiero possibile</option><option value="mix" ${prop.pref==='mix'?'selected':''}>Misto: anche strade per salire</option></select>
+    <div class="row" style="margin-top:12px"><button class="btn p" data-act="runprop" ${prop.busy?'disabled':''} style="flex:1">${prop.busy?'Sto cercando…':'Trova giri'}</button></div>
+    <p class="muted">Per i sentieri senza grado MTB la difficoltà non è nota: controlla sempre prima di partire.</p>`+
+    (prop.res?prop.res.map((c,i)=>`<div class="item"><span class="dot" style="background:${PCOL[i]}"></span><div class="t"><b>Anello verso ${c.dir}</b><small>${km(c.len)}${c.up!=null?' · +'+c.up+' m':''} · ${Math.round((1-c.road/c.len)*100)}% sentiero${c.reused/c.len>.15?' · alcuni tratti andata e ritorno':''}</small></div><button data-act="useprop" data-i="${i}">Usa</button></div>`).join(''):'');
+  }
   else if(panel==='more'){
     h=`<h3>Vai alla valle</h3><select id="valSel"><option value="">Scegli…</option>${VALLEYS.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('')}</select>
+    <h3>Uso senza segnale</h3>
+    <p class="muted">Prima di partire, con il Wi-Fi di casa: inquadra la zona del giro e scaricala. In montagna senza segnale vedrai mappa, sentieri e la tua posizione. Le zone che guardi online restano comunque salvate.</p>
+    ${off.busy?`<p><b>Scarico… ${off.done}/${off.tot}</b>${off.fail?` (${off.fail} non riusciti)`:''}</p><div class="bar"><span style="width:${(off.done/Math.max(1,off.tot)*100).toFixed(1)}%;background:var(--ink)"></span></div><div class="row"><button class="btn" data-act="offstop">Interrompi</button></div>`
+    :`<label class="muted">Dettaglio</label><select id="offZ"><option value="15" ${off.zmax==15?'selected':''}>Normale (più leggero)</option><option value="16" ${off.zmax==16?'selected':''}>Alto (per i sentieri)</option><option value="17" ${off.zmax==17?'selected':''}>Massimo (pesante)</option></select>
+    <p class="muted">${(()=>{const n=offlineList().length;return `Zona inquadrata: circa ${n} riquadri, ${Math.max(1,Math.round(n*25/1024))} MB${n>6000?' — troppi, avvicina la mappa':''}`})()}. Si scaricano la mappa di base e le carte storiche accese (non quelle del Piemonte).</p>
+    <div class="row"><button class="btn p" data-act="offdl">Scarica la zona che vedi</button><button class="btn d" data-act="offclear">Cancella mappe</button></div>`}
+    <p class="muted">${off.usage!=null?'Spazio usato dall’app: '+Math.round(off.usage/1048576)+' MB':''}</p>
     <h3>Telefono ↔ computer</h3><p class="muted">I dati (note, giri, uscite) restano in questo browser. Per averli anche sull’altro dispositivo esporta il backup e importalo di là.</p>
     <div class="row"><button class="btn" data-act="backup">Esporta backup</button><button class="btn" data-act="restore">Importa backup</button></div>
-    <h3>Da dove vengono i dati</h3><p class="muted">Sentieri: OpenStreetMap (Overpass). Mappe storiche: IGN Géoplateforme (Francia) e IGM tramite Geoportale Nazionale (Italia). Quote: Open-Meteo. Un sentiero sulla mappa non garantisce che sia percorribile o aperto alle bici: verifica sempre sul posto.</p>`;
+    <h3>Da dove vengono i dati</h3><p class="muted">Sentieri: OpenStreetMap (Overpass). Mappe storiche: IGN Géoplateforme (Francia) e Regione Piemonte (CTR e foto aeree). Quote: Open-Meteo. Un sentiero sulla mappa non garantisce che sia percorribile o aperto alle bici: verifica sempre sul posto.</p>`;
   }
   B.innerHTML=h;
   if(panel==='note'&&draftNote)$('#ntxt').value=draftNote.txt||'';
@@ -581,6 +705,11 @@ function renderPanel(){
 $('#body').addEventListener('change',e=>{const t=e.target;
   if(t.id==='snapChk'){snapPlan=t.checked;store.set('mtb.snapPlan',snapPlan)}
   else if(t.id==='autoChk'){auto=t.checked;store.set('mtb.auto',auto);if(auto)loadTrails(false)}
+  else if(t.id==='pFrom'){prop.from=t.value}
+  else if(t.id==='pG'){prop.maxG=+t.value;store.set('mtb.propG',prop.maxG)}
+  else if(t.id==='pPref'){prop.pref=t.value;store.set('mtb.propPref',prop.pref)}
+  else if(t.id==='offZ'){off.zmax=+t.value;renderPanel()}
+  else if(t.dataset.done){doneMode=t.dataset.done;store.set('mtb.doneMode',doneMode);refreshDone()}
   else if(t.dataset.g){const k=t.dataset.g;if(t.checked){gOn.push(k);groups[k].addTo(map)}else{gOn=gOn.filter(x=>x!==k);map.removeLayer(groups[k])}store.set('mtb.grades',gOn)}
   else if(t.dataset.b){map.removeLayer(BASE[baseKey].l);baseKey=t.dataset.b;BASE[baseKey].l.addTo(map).bringToBack();store.set('mtb.base',baseKey)}
   else if(t.dataset.h){const k=t.dataset.h;if(t.checked){histOn.push(k);HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map)}else{histOn=histOn.filter(x=>x!==k);map.removeLayer(HIST[k].l)}store.set('mtb.hist',histOn);renderPanel()}
@@ -588,11 +717,22 @@ $('#body').addEventListener('change',e=>{const t=e.target;
   else if(t.id==='parkChk'){parksOn=t.checked;store.set('mtb.parks',parksOn);if(parksOn){parks.addTo(map);loadParks()}else map.removeLayer(parks)}
   else if(t.id==='valSel'&&t.value!==''){const v=VALLEYS[+t.value];map.setView([v[1],v[2]],v[3]);closePanel()}
 });
-$('#body').addEventListener('input',e=>{if(e.target.id==='opR'){histOp=+e.target.value;store.set('mtb.histop',histOp);histOn.forEach(k=>k!=='wm'&&HIST[k].l.setOpacity(histOp))}});
+$('#body').addEventListener('input',e=>{if(e.target.id==='pKm'){prop.km=+e.target.value;store.set('mtb.propKm',prop.km);$('#pKmL').textContent=prop.km+' km'}
+if(e.target.id==='opR'){histOp=+e.target.value;store.set('mtb.histop',histOp);histOn.forEach(k=>k!=='wm'&&HIST[k].l.setOpacity(histOp))}});
 
 function act(a,el){
   const id=el.dataset.id,i=+el.dataset.i;
   if(a==='load')loadTrails(true);
+  else if(a==='offdl'){if(!off.busy)downloadOffline()}
+  else if(a==='offstop'){off.stop=true}
+  else if(a==='offclear'){clearOffline()}
+  else if(a==='propose'){setMode(null);openPanel('propose')}
+  else if(a==='runprop'){if(prop.busy)return;let st;
+    if(prop.from==='gps'){if(!lastPos){startWatch();toast('Attendo il GPS… riprova tra qualche secondo');return}st=[lastPos.coords.latitude,lastPos.coords.longitude]}
+    else{const c=map.getCenter();st=[c.lat,c.lng]}
+    prop.busy=true;prop.res=null;propLayer.clearLayers();renderPanel();
+    proposeLoops(st,prop.km,prop.maxG,prop.pref).then(r=>{prop.res=r;drawProposals()}).catch(e=>{gOpt=PLAN_OPT;toast(e.message);setStatus('Nessun giro trovato')}).finally(()=>{prop.busy=false;if(panel==='propose')renderPanel()})}
+  else if(a==='useprop'){const c=prop.res&&prop.res[i];if(!c)return;undo=[0];route=c.path.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);propLayer.clearLayers();redrawRoute();if(c.up!=null)elev=null;openPanel('plan');setMode('plan');calcElev();$('#rname')&&($('#rname').value='Anello verso '+c.dir)}
   else if(a==='nudge'||a==='nudge0'){if(!alignKey)return;const o=offs[alignKey]||[0,0];
     offs[alignKey]=a==='nudge0'?[0,0]:[o[0]+(+el.dataset.dx)*alignStep,o[1]+(+el.dataset.dy)*alignStep];
     store.set('mtb.offs',offs);applyOffsets();const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
@@ -609,12 +749,12 @@ function act(a,el){
   else if(a==='startrec')startRec();
   else if(a==='stoprec')stopRec();
   else if(a==='importgpx'){fileMode='gpx';$('#fileIn').click()}
-  else if(a==='snaptr'){const t=tracks[i];if(t)snapTrack(t).then(()=>{saveTracks();openTrack(i);toast('Traccia riagganciata')})}
+  else if(a==='snaptr'){const t=tracks[i];if(t)snapTrack(t).then(()=>{saveTracks();computeRidden();openTrack(i);toast('Traccia riagganciata')})}
   else if(a==='offnote'){map.closePopup();openNote(null,[+el.dataset.lat,+el.dataset.lng])}
   else if(a==='showtr'){if(tracks[i])openTrack(i)}
   else if(a==='mapTr'){if(tracks[i])showTrack(tracks[i])}
   else if(a==='gpxtr'){const t=tracks[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
-  else if(a==='deltr'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}tracks.splice(i,1);saveTracks();shown.clearLayers();openPanel('rec')}
+  else if(a==='deltr'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}tracks.splice(i,1);saveTracks();computeRidden();shown.clearLayers();openPanel('rec')}
   else if(a==='backtr')openPanel('rec');
   else if(a==='newnote'){closePanel();setMode('note')}
   else if(a==='gonote'){const n=notes.find(x=>x.id===id);if(n){map.setView([n.lat,n.lng],16);openNote(n.id)}}
@@ -631,7 +771,9 @@ const draft=store.get('mtb.recDraft',null);
 if(draft&&draft.pts&&draft.pts.length>1){tracksReady.then(()=>{draft.name+=' (recuperata)';draft.end=draft.pts[draft.pts.length-1][3];tracks.unshift(draft);saveTracks()});try{localStorage.removeItem('mtb.recDraft')}catch(e){}toast('Ho recuperato un’uscita interrotta')}
 setTimeout(async()=>{if(auto)await loadTrails(false);loadParks()},600);
 setInterval(()=>{if(recording&&panel==='rec')renderPanel()},30000);
-tracksReady.then(()=>{if(panel==='rec')renderPanel()});
+tracksReady.then(async()=>{if(panel==='rec')renderPanel();computeRidden();
+  const old=tracks.filter(t=>!t.stats||!t.stats.ids);if(!old.length)return;
+  for(const t of old){try{await snapTrack(t)}catch(e){}}await saveTracks();computeRidden();setStatus('Uscite aggiornate con le statistiche')});
 }
 </script>
 </body>

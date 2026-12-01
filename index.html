@@ -18,6 +18,9 @@ html,body{margin:0;height:100%;height:100dvh;overflow:hidden;font:16px/1.45 Barl
 #status.busy{color:var(--acc)}
 .round{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--ink);flex:none}
 .round svg{width:22px;height:22px}
+#compBtn svg{width:28px;height:28px;transition:transform .15s}
+#compBtn.on{background:var(--ink)}#compBtn.on #needle path:last-child{fill:#fff;opacity:.8}
+#compBtn.hide{display:none}
 #modechip{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));background:var(--acc);color:#fff;border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);display:none;white-space:nowrap}
 #modechip button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:12px;margin-left:8px;padding:3px 10px;font:inherit}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:1001;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -76,6 +79,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 <div id="top">
   <div id="status">Sentieri MTB · Alpi del Mare</div>
   <button class="round" id="locBtn" aria-label="La mia posizione"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="round" id="compBtn" aria-label="Orientamento della mappa"><svg id="needle" viewBox="0 0 24 24"><path d="M12 2 L16 12 L8 12 Z" fill="#c92a2a"/><path d="M12 22 L16 12 L8 12 Z" fill="#16352a" opacity=".55"/><circle cx="12" cy="12" r="1.6" fill="#fff"/></svg></button>
 </div>
 <div id="modechip"><span id="modetxt"></span><button id="modeoff">Fine</button></div>
 <section id="sheet" hidden><header><h2 id="stitle"></h2><button class="x" id="sclose" aria-label="Chiudi">×</button></header><div id="body"></div></section>
@@ -91,9 +95,10 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 <input type="file" id="fileIn" multiple accept=".gpx,.json,application/gpx+xml,application/json" hidden>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script>
 {
-const APP_VER='2026-12-01.10';
+const APP_VER='2026-12-01.11';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
@@ -105,7 +110,8 @@ const today=()=>new Date().toLocaleDateString('it-IT');
 
 /* ---------- MAPPA ---------- */
 const v0=store.get('mtb.view',[44.205,7.575,13]);
-const map=L.map('map',{zoomControl:false}).setView([v0[0],v0[1]],v0[2]);
+const map=L.map('map',{zoomControl:false,rotate:true,bearing:0,touchRotate:true,rotateControl:false,shiftKeyRotate:true,pitchDrag:false,touchPitch:false}).setView([v0[0],v0[1]],v0[2]);
+const canRotate=typeof map.setBearing==='function';
 L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
 map.on('moveend',()=>{const c=map.getCenter();store.set('mtb.view',[c.lat,c.lng,map.getZoom()])});
 let lastZ=null;map.on('zoomend',()=>{if(lastZ!==map.getZoom()){lastZ=map.getZoom();if(typeof redrawArrows==='function')redrawArrows()}});
@@ -505,7 +511,7 @@ function addArrows(pts,color,layer,every){
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];const d=map.distance(a,b);
     while(d>0&&acc+d>=next){const f=(next-acc)/d;const p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
       const ang=Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;
-      L.marker(p,{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:`<svg width="20" height="20" viewBox="0 0 20 20" style="transform:rotate(${ang.toFixed(0)}deg)"><path d="M10 2 L17 16 L10 12 L3 16 Z" fill="${color}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`})}).addTo(layer);
+      L.marker(p,{interactive:false,rotateWithView:true,icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:`<svg width="20" height="20" viewBox="0 0 20 20" style="transform:rotate(${ang.toFixed(0)}deg)"><path d="M10 2 L17 16 L10 12 L3 16 Z" fill="${color}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`})}).addTo(layer);
       next+=every}
     acc+=d}
 }
@@ -616,6 +622,22 @@ async function checkUpdate(){
 }
 setTimeout(checkUpdate,3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+
+/* ---------- ORIENTAMENTO DELLA MAPPA ---------- */
+/* due dita per ruotare; il pulsante bussola: 1° tocco = la mappa segue la bussola del telefono, 2° tocco = nord in alto */
+let compassOn=false;
+function updNeedle(){const b=canRotate?map.getBearing():0;$('#needle').style.transform=`rotate(${-b}deg)`;$('#compBtn').classList.toggle('on',compassOn)}
+if(canRotate){
+  map.on('rotate',updNeedle);updNeedle();
+  $('#compBtn').onclick=async()=>{
+    if(compassOn){compassOn=false;try{map.compassBearing.disable()}catch(e){}map.setBearing(0);updNeedle();toast('Nord in alto');return}
+    if(Math.abs(map.getBearing())>1&&!compassOn&&$('#compBtn').dataset.next!=='compass'){map.setBearing(0);updNeedle();$('#compBtn').dataset.next='compass';toast('Nord in alto · tocca ancora per seguire la bussola');return}
+    $('#compBtn').dataset.next='';
+    try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('Permesso bussola negato: abilitalo nelle impostazioni di Safari');return}}
+      map.compassBearing.enable();compassOn=true;updNeedle();toast('La mappa segue la bussola · tocca di nuovo per nord in alto');
+      if(lastPos){follow=true;onPos(lastPos)}else startWatch()}
+    catch(e){toast('Bussola non disponibile su questo dispositivo')}};
+}else $('#compBtn').classList.add('hide');
 
 /* ---------- PANNELLI ---------- */
 let panel=null,mode=null;

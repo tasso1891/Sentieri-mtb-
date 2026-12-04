@@ -1,0 +1,107 @@
+name: Aggiorna sentieri
+
+# Scarica da OpenStreetMap tutti i sentieri, le carrarecce e le strade
+# dalla Valle Roya alla Valle Maira e li salva in data/ (un file per riquadro di ~3 km).
+# Parte da solo ogni lunedì notte; si può lanciare a mano da Actions > Aggiorna sentieri > Run workflow.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  scarica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scarica sentieri da OpenStreetMap
+        run: |
+          python3 - <<'PY'
+          import json, math, os, shutil, time, urllib.parse, urllib.request
+          from datetime import datetime, timezone
+
+          # zona: Valle Roya (sud) fino alla Valle Maira (nord)
+          S, W, N, E = 43.78, 6.84, 44.66, 7.78
+          TS = 0.03   # riquadro dell'app (deve essere uguale a TS in index.html)
+          CH = 5      # ogni richiesta copre 5x5 riquadri
+          SERVERS = ['https://overpass-api.de/api/interpreter',
+                     'https://overpass.private.coffee/api/interpreter',
+                     'https://overpass.kumi.systems/api/interpreter']
+          KEEP = {'highway','name','ref','mtb:scale','mtb:scale:uphill','sac_scale','surface','tracktype',
+                  'smoothness','incline','trail_visibility','operator','bicycle','access'}
+
+          def overpass(q):
+              for u in SERVERS:
+                  for a in range(4):
+                      try:
+                          data = urllib.parse.urlencode({'data': q}).encode()
+                          req = urllib.request.Request(u, data=data, headers={'User-Agent': 'sentieri-mtb (GitHub Actions)'})
+                          with urllib.request.urlopen(req, timeout=240) as r:
+                              return json.load(r)
+                      except Exception as e:
+                          print('  ', u, 'tentativo', a + 1, '->', e, flush=True)
+                          time.sleep(30 * (a + 1))
+              raise SystemExit('Nessun server Overpass ha risposto')
+
+          tiles = {}
+          x0, x1 = math.floor(W / TS), math.floor(E / TS)
+          y0, y1 = math.floor(S / TS), math.floor(N / TS)
+          for cx in range(x0, x1 + 1, CH):
+              for cy in range(y0, y1 + 1, CH):
+                  bb = f'{cy*TS:.4f},{cx*TS:.4f},{(cy+CH)*TS:.4f},{(cx+CH)*TS:.4f}'
+                  q = (f'[out:json][timeout:200];('
+                       f'way["highway"~"^(path|track|bridleway|cycleway)$"]({bb});'
+                       f'way["highway"="footway"]["mtb:scale"]({bb});'
+                       f'way["highway"~"^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|road)$"]({bb});'
+                       f');out tags geom qt;')
+                  j = overpass(q)
+                  for el in j.get('elements', []):
+                      g = el.get('geometry')
+                      if not g:
+                          continue
+                      w = {'id': el['id'],
+                           't': {k: v for k, v in el.get('tags', {}).items() if k in KEEP},
+                           'g': [round(c, 5) for p in g for c in (p['lat'], p['lon'])]}
+                      for k in {f"{math.floor(p['lon']/TS)}_{math.floor(p['lat']/TS)}" for p in g}:
+                          tiles.setdefault(k, {})[el['id']] = w
+                  print(bb, len(j.get('elements', [])), 'tratti', flush=True)
+                  time.sleep(5)
+
+          # parchi e aree protette
+          bb = f'{S},{W},{N},{E}'
+          j = overpass(f'[out:json][timeout:200];(rel["boundary"~"^(national_park|protected_area)$"]({bb});'
+                       f'rel["leisure"="nature_reserve"]({bb}););out tags geom;')
+          parks = []
+          for r in j.get('elements', []):
+              segs = [[round(c, 4) for p in m['geometry'] for c in (p['lat'], p['lon'])]
+                      for m in r.get('members', []) if m.get('type') == 'way' and m.get('geometry') and m.get('role') != 'inner']
+              if segs:
+                  parks.append({'id': r['id'], 'name': r.get('tags', {}).get('name', 'Area protetta'), 'segs': segs})
+          print(len(parks), 'aree protette', flush=True)
+
+          shutil.rmtree('data', ignore_errors=True)
+          os.makedirs('data/tiles')
+          for k, ways in tiles.items():
+              with open(f'data/tiles/{k}.json', 'w') as f:
+                  json.dump(list(ways.values()), f, separators=(',', ':'), ensure_ascii=False)
+          with open('data/parks.json', 'w') as f:
+              json.dump(parks, f, separators=(',', ':'), ensure_ascii=False)
+          with open('data/index.json', 'w') as f:
+              json.dump({'updated': datetime.now(timezone.utc).strftime('%Y-%m-%d'), 'ts': TS,
+                         'bbox': [S, W, N, E], 'tiles': sorted(tiles)}, f, separators=(',', ':'))
+          open('.nojekyll', 'w').close()
+          print(len(tiles), 'riquadri salvati')
+          PY
+
+      - name: Salva nel repository
+        run: |
+          git config user.name "aggiorna-sentieri"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data .nojekyll
+          git commit -m "Sentieri aggiornati $(date -u +%F)" || echo "Nessun cambiamento"
+          git push

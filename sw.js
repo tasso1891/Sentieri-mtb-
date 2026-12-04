@@ -2,7 +2,7 @@
    - pagine e dati dell'app: prima la rete (così gli aggiornamenti arrivano subito), senza rete la copia salvata
    - riquadri delle mappe: prima la copia salvata, altrimenti la rete (e li salva)
    - librerie e font: prima la copia salvata */
-const APP = 'mtb-app-v2', TILES = 'mtb-tiles', LIBS = 'mtb-libs-v1';
+const APP = 'mtb-app-v3', TILES = 'mtb-tiles', LIBS = 'mtb-libs-v1';
 const TILE_HOSTS = /(^|\.)tile\.opentopomap\.org$|tile-cyclosm\.openstreetmap\.fr$|server\.arcgisonline\.com$|^tile\.openstreetmap\.org$|^data\.geopf\.fr$|^geomap\.reteunitaria\.piemonte\.it$|^tile\.waymarkedtrails\.org$/;
 const LIB_HOSTS = /^unpkg\.com$|^fonts\.googleapis\.com$|^fonts\.gstatic\.com$/;
 
@@ -35,11 +35,28 @@ async function networkFirst(req) {
   }
 }
 
+async function staleWhileRevalidate(req) {
+  const c = await caches.open(APP);
+  const key = req.mode === 'navigate' ? new URL('./', self.location).href : req;
+  const hit = await c.match(key, { ignoreSearch: req.mode === 'navigate' });
+  const net = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+    .then(r => { if (r.ok) c.put(key, r.clone()).catch(() => {}); return r; });
+  if (hit) { net.catch(() => {}); return hit; }
+  return net.catch(async () => (await c.match('./index.html')) || Response.error());
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (TILE_HOSTS.test(u.hostname)) return e.respondWith(cacheFirst(TILES, req));
   if (LIB_HOSTS.test(u.hostname)) return e.respondWith(cacheFirst(LIBS, req));
-  if (u.origin === self.location.origin) return e.respondWith(networkFirst(req));
+  if (u.origin === self.location.origin) {
+    /* controllo aggiornamenti dell'app: sempre dalla rete */
+    if (u.searchParams.has('u')) return e.respondWith(fetch(req.url, { cache: 'no-store' }));
+    /* i dati dei sentieri: prima la rete (si aggiornano ogni settimana) */
+    if (u.pathname.includes('/data/')) return e.respondWith(networkFirst(req));
+    /* la pagina e le icone: subito la copia salvata (apertura istantanea), intanto scarico quella nuova */
+    return e.respondWith(staleWhileRevalidate(req));
+  }
 });

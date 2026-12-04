@@ -105,7 +105,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 try{if(localStorage.getItem('mtb.rotate')!=='0')document.write('<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"><\/script>')}catch(e){}</script>
 <script>
 {
-const APP_VER='2026-12-04.4';
+const APP_VER='2026-12-04.5';
 const $=s=>document.querySelector(s);
 /* iPhone, app aperta dalla Home: a volte lo schermo utile risulta più corto e resta una fascia vuota in basso. La misuro e la compenso. */
 function fixGap(){try{const st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let g=0;
@@ -252,12 +252,12 @@ async function loadTiles0(keys){
   return ok===total;
 }
 async function loadTrails(force,area){
-  if(!area&&map.getZoom()<13){if(force)toast('Avvicinati (zoom 13 o più) per caricare i sentieri');return false}
+  if(!area&&map.getZoom()<11){if(force)toast('Avvicinati un po’ per caricare i sentieri');return false}
   const keys=tilesIn(area||map.getBounds());
-  if(keys.length>40){if(force)toast('Zona troppo grande: avvicinati un po’');return false}
+  if(keys.length>70){if(force)toast('Zona troppo grande: avvicinati un po’');return false}
   return loadTiles(keys);
 }
-let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=13)mt=setTimeout(()=>loadTrails(false),900)});
+let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=11)mt=setTimeout(()=>loadTrails(false),900)});
 
 /* ---------- PARCHI ---------- */
 const parks=L.layerGroup();const parkSeen=new Set();let parksOn=store.get('mtb.parks',true);if(parksOn)parks.addTo(map);

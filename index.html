@@ -2,1528 +2,847 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a1826">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Meteo Limone">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=10">
-<link rel="icon" href="icon-192.png">
-<title>Meteo Limone</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16352a">
+<title>Sentieri MTB – Alpi del Mare</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0a1826;--bg2:#143a5c;--card:rgba(255,255,255,.06);--card2:rgba(255,255,255,.035);--line:rgba(255,255,255,.10);--txt:#eaf3fc;--mut:#93aabf;--acc:#74c9ff;--acc2:#a9e2ff;--snow:#e9f4ff;--rain:#5aa9ff;--warn:#ffcf6b;--bad:#ff8080;--ok:#67e0a0;--radius:20px;--sh:0 12px 30px -20px rgba(0,0,0,.8)}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-body{background:radial-gradient(120% 60% at 50% -8%,rgba(116,201,255,.20),transparent 58%),linear-gradient(180deg,var(--bg2) 0,var(--bg) 400px) no-repeat,var(--bg);min-height:100vh;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
-header{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}
-header h1{font-size:22px;margin:0;flex:1;font-weight:800;letter-spacing:-.3px}
-header small{display:block;font-size:12px;color:var(--mut);font-weight:400;margin-top:2px}
-.ib{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;width:42px;height:42px;font-size:19px}
-.ib.spin{animation:sp 1s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-.locs{display:flex;gap:8px;padding:8px 16px}
-.locs button{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:15px;padding:9px 4px;font-size:14px;font-weight:600;transition:background .15s}
-.locs button span{display:block;font-size:11px;color:var(--mut);font-weight:400}
-.locs button.on{background:linear-gradient(180deg,var(--acc2),var(--acc));color:#06213a;border-color:var(--acc);box-shadow:0 6px 16px -10px var(--acc)}
-.locs button.on span{color:#0b3a5e}
-.msg{margin:8px 16px;padding:10px 12px;border-radius:12px;background:rgba(255,200,87,.12);border:1px solid rgba(255,200,87,.35);font-size:13px}
-.card{margin:10px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:var(--sh)}
-.card:has(.now){background:linear-gradient(140deg,rgba(116,201,255,.17),rgba(116,201,255,.03));border-color:rgba(116,201,255,.22)}
-.now{display:flex;gap:14px;align-items:center}
-.now .ico{font-size:60px;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))}
-.now .t{font-size:52px;font-weight:800;line-height:1;letter-spacing:-1.5px}
-.now .sub{color:var(--mut);font-size:13px;margin-top:5px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
-.stat{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:9px 4px;text-align:center}
-.stat b{display:block;font-size:18px;font-weight:700}
-.stat i{font-style:normal;font-size:11px;color:var(--mut)}
-.rel{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)}
-.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
-.dot.alta{background:var(--ok)}.dot.media{background:var(--warn)}.dot.bassa{background:var(--bad)}
-h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:22px 18px 6px;font-weight:700;display:flex;align-items:center;gap:8px}
-h2::before{content:"";width:16px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--acc),transparent);display:inline-block}
-.day{margin:8px 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--sh)}
-.dh{display:grid;grid-template-columns:70px 40px 1fr auto;align-items:center;gap:8px;padding:11px 12px;cursor:pointer}
-.dn b{display:block;font-size:15px}.dn span{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px}
-.di{font-size:26px;text-align:center}
-.sf{font-size:.6em;letter-spacing:-.04em;white-space:nowrap;vertical-align:middle}  /* fiocchi multipli: leggibili e non sovrapposti */
-.dv{font-size:13px;display:flex;flex-wrap:wrap;gap:3px 10px}
-.r{color:var(--rain)}.s{color:var(--snow);font-weight:700}.w{color:var(--mut)}.z{opacity:.45}
-.dt{text-align:right;white-space:nowrap}
-.dt b{font-size:17px}.dt span{color:var(--mut);margin-left:4px}
-.dd{display:none;border-top:1px solid var(--line);padding:10px 0 12px}
-.day.open .dd{display:block}
-.hours{display:flex;overflow-x:auto;gap:6px;padding:0 12px 6px;-webkit-overflow-scrolling:touch}
-.h{flex:0 0 60px;text-align:center;background:rgba(0,0,0,.2);border-radius:12px;padding:7px 2px;font-size:12px;line-height:1.45}
-.h .hi{font-size:20px}
-.h b{font-size:15px;display:block}
-.arr{display:inline-block}
-.models{width:calc(100% - 24px);margin:10px 12px 0;border-collapse:collapse;font-size:12px}
-.models th,.models td{padding:5px 3px;text-align:right;border-bottom:1px solid var(--line)}
-.models th:first-child,.models td:first-child{text-align:left}
-.models th{color:var(--mut);font-weight:500}
-.models tr.fin td{font-weight:700;color:var(--acc);border-bottom:0}
-.note{padding:0 12px;margin-top:8px;font-size:12px;color:var(--mut)}
-footer{margin:20px 18px 0;font-size:12px;color:var(--mut);line-height:1.5}
-footer a{color:var(--acc)}
-dialog{background:#12304f;color:var(--txt);border:1px solid var(--line);border-radius:18px;width:min(94vw,460px);padding:16px;max-height:88vh}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog h3{margin:0 0 6px}
-dialog p{margin:0 0 10px;font-size:12px;color:var(--mut)}
-fieldset{border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:8px 10px}
-legend{padding:0 4px;color:var(--acc);font-weight:600}
-.row{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr;gap:6px}
-label{font-size:11px;color:var(--mut);display:block}
-input{width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 6px;font-size:15px}
-.btn{background:var(--acc);color:#06213a;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
-.btn.sec{background:var(--card);color:var(--txt);border:1px solid var(--line)}
-.btn.sm{padding:6px 10px;font-size:12px;margin-top:6px}
-.acts{display:flex;gap:8px;justify-content:space-between;margin-top:6px}
-.empty{text-align:center;color:var(--mut);padding:40px 16px}
-.tabs{display:flex;margin:6px 16px 2px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;gap:2px}
-.tabs button{flex:1 1 0;min-width:0;border:0;background:none;color:var(--mut);padding:9px 2px;border-radius:11px;font-weight:600;font-size:12px;white-space:nowrap;letter-spacing:-.2px;transition:background .15s,color .15s}
-.tabs button.on{background:linear-gradient(180deg,rgba(116,201,255,.24),rgba(116,201,255,.10));color:var(--txt);box-shadow:0 1px 0 rgba(255,255,255,.07) inset}
-.cam{margin:10px 16px}
-.cam b{display:flex;justify-content:space-between;font-size:14px;margin:0 2px 7px;font-weight:600}
-.cam b span{font-weight:400;color:var(--mut);font-size:12px}
-.cam img{width:100%;display:block;border-radius:16px;aspect-ratio:16/9;object-fit:cover;background:rgba(0,0,0,.3);border:1px solid var(--line)}
-.yt{position:relative;padding-top:56.25%}
-.yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:14px}
-.links a{display:block;padding:11px 2px;color:var(--acc);border-bottom:1px solid var(--line);text-decoration:none;font-size:14px}
-.links a:last-child{border-bottom:0}
-.kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
-.kv:last-child{border-bottom:0}
-.kv span{color:var(--mut)}
-.seg{display:flex;gap:6px;margin:0 16px 8px}
-.seg button{flex:1;background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:10px;padding:7px 4px;font-size:13px;font-weight:600}
-.seg button.on{background:var(--acc);border-color:var(--acc);color:#06213a}
-.frame{margin:0 16px 6px;border-radius:14px;overflow:hidden;background:#fff}
-.frame iframe{display:block;width:100%;border:0}
-.allerta{display:block;margin:8px 16px 4px;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid;border-left-width:6px;color:var(--txt);text-decoration:none}
-.al-h{font-weight:700;font-size:14px;margin-bottom:4px}
-.al-d{font-size:13px;display:flex;align-items:center;gap:6px;margin:3px 0}
-.al-dot{width:11px;height:11px;border-radius:50%;flex:0 0 11px}
-.al-s{font-size:11px;color:var(--mut);margin-top:5px}
-.leaflet-container{background:#0b1e33}
-.src{display:block;text-align:center;font-size:12px;color:var(--mut);margin:4px 16px 0}
-.sbox{display:flex;gap:8px;margin:4px 16px 8px}
-.sbox input{flex:1;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:11px 12px;font-size:15px}
-.sbox button{background:var(--acc);color:#06213a;border:0;border-radius:12px;padding:0 16px;font-weight:700;font-size:15px}
-.sres a{display:block;padding:11px 12px;color:var(--txt);text-decoration:none;border-bottom:1px solid var(--line)}
-.sres a span{color:var(--mut);font-size:12px}
-[hidden]{display:none!important}
+:root{--ink:#16352a;--bg:#fff;--soft:#eef3ef;--line:#d5ded8;--acc:#e8590c;--ok:#2b9348}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;height:100dvh;overflow:hidden;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#dfe7e1}
+#map{position:fixed;inset:0;bottom:calc(64px + env(safe-area-inset-bottom))}
+#top{position:fixed;z-index:1000;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
+#status{pointer-events:auto;background:rgba(255,255,255,.95);border-radius:22px;padding:8px 14px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.18);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status.busy{color:var(--acc)}
+.round{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--ink);flex:none}
+.round svg{width:22px;height:22px}
+#compBtn svg{width:28px;height:28px;transition:transform .15s}
+#compBtn.on{background:var(--ink)}#compBtn.on #needle path:last-child{fill:#fff;opacity:.8}
+#compBtn.hide{display:none}
+#modechip{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));background:var(--acc);color:#fff;border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);display:none;white-space:nowrap}
+#modechip button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:12px;margin-left:8px;padding:3px 10px;font:inherit}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:1001;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+nav button{background:none;border:0;color:#cfe0d6;font:600 12px Barlow,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
+nav button svg{width:22px;height:22px}
+nav button.on{color:#fff;background:rgba(255,255,255,.08)}
+nav button.rec{color:#ff6b6b}
+#sheet{position:fixed;z-index:1002;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));max-height:58%;background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.2);display:flex;flex-direction:column}
+#sheet[hidden]{display:none}
+@media(min-width:900px){#sheet{left:12px;right:auto;width:400px;top:70px;bottom:76px;max-height:none;border-radius:14px}}
+#sheet header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 6px}
+#sheet h2{margin:0;font-size:20px}
+#sheet .x{border:0;background:var(--soft);width:36px;height:36px;border-radius:50%;font-size:20px;color:var(--ink)}
+#body{overflow:auto;padding:4px 16px 16px}
+h3{font-size:15px;margin:16px 0 6px;text-transform:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;min-height:44px;padding:8px 14px;font:600 15px Barlow,sans-serif}
+.btn.p{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.a{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.d{color:#c92a2a}
+.btn:disabled{opacity:.45}
+label.chk{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}
+label.chk input{width:22px;height:22px;accent-color:var(--ink)}
+.sw{display:inline-block;width:26px;height:5px;border-radius:3px;flex:none}
+.sw.dash{background:repeating-linear-gradient(90deg,#555 0 6px,transparent 6px 11px)!important}
+select,input[type=text],textarea{width:100%;font:16px Barlow,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:80px}
+input[type=range]{width:100%}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.stats div{background:var(--soft);border-radius:10px;padding:8px 10px}
+.stats b{display:block;font-size:22px;white-space:nowrap}
+.stats span{font-size:12px;color:#4d6b5c}
+.item{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.item .t{flex:1}
+.bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin-top:3px}.bar span{display:block;height:100%;border-radius:5px}
+summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
+.item small{color:#4d6b5c;display:block}
+.item button{border:0;background:var(--soft);border-radius:8px;min-height:36px;padding:4px 10px;font:600 13px Barlow,sans-serif;color:var(--ink)}
+.muted{color:#4d6b5c;font-size:14px}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+#prof{width:100%;height:110px;display:block;margin-top:8px}
+.leaflet-popup-content{font:14px/1.4 Barlow,sans-serif;margin:12px 14px}
+.pop h4{margin:0 0 4px;font-size:16px}
+.pop table{border-collapse:collapse;margin:4px 0}
+.pop td{padding:1px 8px 1px 0;vertical-align:top}
+.pop td:first-child{color:#4d6b5c}
+.pop .warn{color:#c92a2a;font-weight:600}
+.pop .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pop .acts button,.pop .acts a{border:0;background:var(--ink);color:#fff;border-radius:8px;padding:7px 10px;font:600 13px Barlow,sans-serif;text-decoration:none}
+#toast{position:fixed;z-index:1100;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90%;display:none}
+.me{width:18px;height:18px;border-radius:50%;background:#1971c2;border:3px solid #fff;box-shadow:0 0 0 2px rgba(25,113,194,.4)}
 </style>
 </head>
 <body>
-<header>
-  <h1>Meteo Limone<small id="upd">—</small></h1>
-  <button class="ib" id="bRef" aria-label="Aggiorna">↻</button>
-  <button class="ib" id="bSet" aria-label="Impostazioni">⚙︎</button>
-</header>
-<div id="allerta"></div>
-<div id="valanghe"></div>
-<div id="incendi"></div>
-<nav class="tabs" id="tabs"><button data-v="prev" class="on">Previsioni</button><button data-v="live">Diretta</button><button data-v="cams">Webcam</button><button data-v="staz">Stazioni</button><button data-v="search">Cerca</button></nav>
-<div id="vPrev">
-<nav class="locs" id="locs"></nav>
-<div id="msg"></div>
-<main id="main"><div class="empty">Carico le previsioni…</div></main>
-<footer id="foot"></footer>
+<div id="map"></div>
+<div id="top">
+  <div id="status">Sentieri MTB · Alpi del Mare</div>
+  <button class="round" id="locBtn" aria-label="La mia posizione"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="round" id="compBtn" aria-label="Orientamento della mappa"><svg id="needle" viewBox="0 0 24 24"><path d="M12 2 L16 12 L8 12 Z" fill="#c92a2a"/><path d="M12 22 L16 12 L8 12 Z" fill="#16352a" opacity=".55"/><circle cx="12" cy="12" r="1.6" fill="#fff"/></svg></button>
 </div>
-<div id="vLive" hidden></div>
-<div id="vWebcam" hidden></div>
-<div id="vSearch" hidden></div>
-<div id="vStaz" hidden></div>
-<dialog id="dlg"></dialog>
+<div id="modechip"><span id="modetxt"></span><button id="modeoff">Fine</button></div>
+<section id="sheet" hidden><header><h2 id="stitle"></h2><button class="x" id="sclose" aria-label="Chiudi">×</button></header><div id="body"></div></section>
+<div id="toast"></div>
+<nav>
+  <button data-p="trails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20c4-2 4-8 9-8s5-6 9-8"/></svg>Sentieri</button>
+  <button data-p="maps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5"/></svg>Mappe</button>
+  <button data-p="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 2-9 10-10"/></svg>Giro</button>
+  <button data-p="rec" id="recNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Uscite</button>
+  <button data-p="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Note</button>
+  <button data-p="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Altro</button>
+</nav>
+<input type="file" id="fileIn" multiple accept=".gpx,.json,application/gpx+xml,application/json" hidden>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script>
-'use strict';
-// Modelli meteo (via Open-Meteo). w = peso: più alto per i modelli ad alta risoluzione sulle Alpi.
-const MODELS = [
-  {id:'meteoswiss_icon_ch1',         n:'MeteoSvizzera ICON-CH1', w:3},
-  {id:'meteoswiss_icon_ch2',         n:'MeteoSvizzera ICON-CH2', w:2.5},
-  {id:'meteofrance_arome_france_hd', n:'Météo-France AROME',     w:3},
-  {id:'italia_meteo_arpae_icon_2i',  n:'ItaliaMeteo ICON-2I',    w:2.5},
-  {id:'icon_d2',                     n:'DWD ICON-D2',            w:2},
-  {id:'ecmwf_ifs025',                n:'ECMWF',                  w:2},
-  {id:'meteofrance_arpege_europe',   n:'Météo-France ARPEGE',    w:1},
-  {id:'icon_eu',                     n:'DWD ICON-EU',            w:1},
-  {id:'gfs_seamless',                n:'NOAA GFS',               w:0.6}
-];
-const VARS = ['temperature_2m','relative_humidity_2m','precipitation','snowfall','wind_speed_10m','wind_gusts_10m','wind_direction_10m','cloud_cover','freezing_level_height'];
-const DEF_LOCS = [
-  {nome:'Limone',    lat:44.2016, lon:7.5764, alt:1171},   // quota del giardino (termometro SwitchBot)
-  {nome:'Limonetto', lat:44.1706, lon:7.5640, alt:1294},
-  {nome:'Pancani',   lat:44.1617, lon:7.5908, alt:1851}   // punto della stazione Arpa "Limone Pancani"
-];
-const GIORNI = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+{
+const APP_VER='2026-12-01.11';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Il browser non permette di salvare i dati')}}};
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',3200)}
+function setStatus(m,busy){const s=$('#status');s.textContent=m;s.classList.toggle('busy',!!busy)}
+const km=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?2:1)+' km';
+const today=()=>new Date().toLocaleDateString('it-IT');
 
-const LS = {
-  get(k,d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
-  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+/* ---------- MAPPA ---------- */
+const v0=store.get('mtb.view',[44.205,7.575,13]);
+const map=L.map('map',{zoomControl:false,rotate:true,bearing:0,touchRotate:true,rotateControl:false,shiftKeyRotate:true,pitchDrag:false,touchPitch:false}).setView([v0[0],v0[1]],v0[2]);
+const canRotate=typeof map.setBearing==='function';
+L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
+map.on('moveend',()=>{const c=map.getCenter();store.set('mtb.view',[c.lat,c.lng,map.getZoom()])});
+let lastZ=null;map.on('zoomend',()=>{if(lastZ!==map.getZoom()){lastZ=map.getZoom();if(typeof redrawArrows==='function')redrawArrows()}});
+
+const BASE={
+  topo:{n:'Topografica (OpenTopoMap)',l:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)'})},
+  cyclo:{n:'Ciclistica (CyclOSM)',l:L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:20,subdomains:'abc',attribution:'© OpenStreetMap · CyclOSM'})},
+  sat:{n:'Satellite (Esri)',l:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Immagini © Esri'})},
+  osm:{n:'OpenStreetMap',l:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})}
 };
-let locs = LS.get('ml.locs', DEF_LOCS);
-// correzione della prima versione: Pancani era stimato a 1400 m
-locs.forEach(l => { if (l.lat === 44.1890 && l.lon === 7.5950){ l.lat = 44.1617; l.lon = 7.5908; l.alt = 1851; } });
-// Limone alla quota reale del giardino (1171 m) anche per chi ha già la quota 1010 salvata
-locs.forEach(l => { if (l.lat === 44.2016 && l.lon === 7.5764 && l.alt === 1010){ l.alt = 1171; } });
-LS.set('ml.locs', locs);
-let cur = LS.get('ml.cur', 0); if (cur >= locs.length) cur = 0;
-let raw = LS.get('ml.raw', null);
-let openDay = null, loading = false;
+const ign=(layer)=>L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER='+layer+'&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',{maxZoom:18,maxNativeZoom:15,opacity:.7,attribution:'© IGN – Géoplateforme'});
+const HIST={
+  em:{n:'Francia 1820–1866 · Carta dello Stato Maggiore',l:ign('GEOGRAPHICALGRIDSYSTEMS.ETATMAJOR40')},
+  f50:{n:'Francia anni ’50 · IGN 1:50.000',l:ign('GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950')},
+  ctr:{n:'Piemonte · Carta Tecnica 1:10.000 (anni ’80–’90)',l:L.tileLayer.wms('https://geomap.reteunitaria.piemonte.it/mapproxy/service?',{layers:'rp_CTR_raster',format:'image/png',transparent:true,version:'1.1.1',maxZoom:19,opacity:.7,attribution:'CTR · Regione Piemonte (CC BY)'})},
+  orto80:{n:'Piemonte · Foto aeree 1980–90',l:L.tileLayer.wms('https://geomap.reteunitaria.piemonte.it/mapproxy/service?',{layers:'regp_ortofoto_1980_90',format:'image/jpeg',version:'1.1.1',maxZoom:19,opacity:.7,attribution:'Ortofoto 1980–90 · Regione Piemonte (CC BY)'})},
+  wm:{n:'Percorsi MTB segnalati (Waymarked Trails)',l:L.tileLayer('https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png',{maxZoom:18,attribution:'waymarkedtrails.org'})}
+};
+let baseKey=store.get('mtb.base','topo');if(!BASE[baseKey])baseKey='topo';
+BASE[baseKey].l.addTo(map);
+let histOn=store.get('mtb.hist',[]).filter(k=>HIST[k]);let histOp=store.get('mtb.histop',.7);
+/* allineamento manuale delle carte storiche (spostamento in metri est/nord) */
+let offs=store.get('mtb.offs',{});
+function applyOffsets(){
+  const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/Math.pow(2,map.getZoom()+8);
+  Object.keys(HIST).forEach(k=>{const c=HIST[k].l.getContainer&&HIST[k].l.getContainer();if(!c)return;const o=offs[k]||[0,0];
+    c.style.transform=(o[0]||o[1])?`translate(${(o[0]/mpp).toFixed(1)}px,${(-o[1]/mpp).toFixed(1)}px)`:''});
+}
+Object.values(HIST).forEach(h=>h.l.on('add',()=>setTimeout(applyOffsets,0)));
+map.on('zoomend',applyOffsets);
+histOn.forEach(k=>HIST[k]&&HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map));
 
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const locKey = () => locs.map(l => [l.lat,l.lon,l.alt].join('/')).join('|');
+/* ---------- SENTIERI (OpenStreetMap / Overpass) ---------- */
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+/* una richiesta alla volta (il server pubblico blocca chi ne fa troppe insieme); se è occupato aspetta e riprova, poi passa al server di riserva */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function overpass(q){
+  let last='';
+  for(const u of OVERPASS){for(let a=0;a<3;a++){
+    const c=new AbortController();const to=setTimeout(()=>c.abort(),35000);
+    try{const r=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});
+      if(r.status===429||r.status===504){last='server occupato';await sleep(4000*(a+1));continue}
+      if(!r.ok){last='errore '+r.status;break}
+      return await r.json()}
+    catch(e){last=e.name==='AbortError'?'tempo scaduto':'connessione non riuscita';break}
+    finally{clearTimeout(to)}}}
+  throw new Error(last);
+}
+/* memoria dei riquadri già scaricati (IndexedDB, 30 giorni): la seconda volta i sentieri compaiono subito */
+const idb=new Promise(res=>{try{const r=indexedDB.open('sentieri-mtb',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('tiles'))d.createObjectStore('tiles');if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+async function cacheGet(k){const db=await idb;if(!db)return null;return new Promise(res=>{try{const r=db.transaction('tiles').objectStore('tiles').get(k);r.onsuccess=()=>{const v=r.result;res(v&&Date.now()-v.t<30*864e5?v.el:null)};r.onerror=()=>res(null)}catch(e){res(null)}})}
+/* le uscite stanno in IndexedDB (le tracce Garmin sono grandi: localStorage non basterebbe) */
+let tracks=[];
+async function kvGet(k){const db=await idb;if(!db)return null;return new Promise(res=>{try{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result??null);r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function saveTracks(){const db=await idb;if(!db){store.set('mtb.tracks',tracks);return}try{db.transaction('kv','readwrite').objectStore('kv').put(tracks,'tracks')}catch(e){toast('Impossibile salvare le uscite')}}
+const tracksReady=(async()=>{const t=await kvGet('tracks');if(t){tracks=t;return}tracks=store.get('mtb.tracks',[]);if(tracks.length){await saveTracks();try{localStorage.removeItem('mtb.tracks')}catch(e){}}})();
+async function cachePut(k,el){const db=await idb;if(!db)return;try{db.transaction('tiles','readwrite').objectStore('tiles').put({t:Date.now(),el},k)}catch(e){}}
+const GR={0:['S0 · facile','#2b9348'],1:['S1 · media','#1971c2'],2:['S2 · impegnativa','#e8590c'],3:['S3 · difficile','#c92a2a'],4:['S4–S5 · estrema','#212529'],na:['Sentiero senza grado MTB','#666'],track:['Carrareccia / strada militare','#8a5a2b']};
+const groups={};Object.keys(GR).forEach(k=>groups[k]=L.layerGroup());
+let gOn=store.get('mtb.grades',Object.keys(GR));
+gOn.forEach(k=>groups[k]&&groups[k].addTo(map));
+const seen=new Set();const ways=new Map();const loadedB=[];
+let auto=store.get('mtb.auto',true);
+function gradeOf(t){const s=t['mtb:scale'];if(s!=null&&s!==''){const n=parseInt(String(s),10);if(!isNaN(n))return n>=4?'4':String(n)}return t.highway==='track'?'track':'na'}
+function wayLen(ll){let d=0;for(let i=1;i<ll.length;i++)d+=map.distance(ll[i-1],ll[i]);return d}
+const ROAD=/^(secondary|tertiary|unclassified|residential|service|living_street)$/;
+function drawWay(w){
+  const ll=w.geometry.map(p=>[p.lat,p.lon]);
+  if(ROAD.test((w.tags||{}).highway)&&(w.tags||{})['mtb:scale']==null){ways.set(w.id,{w,ll,road:true});return 0}
+  const g=gradeOf(w.tags||{});
+  const pl=L.polyline(ll,{color:GR[g][1],weight:g==='na'||g==='track'?3:4.5,opacity:.9,dashArray:g==='na'?'6 6':null});
+  pl.on('click',e=>{L.DomEvent.stop(e);if(mode==='plan'){planClick([e.latlng.lat,e.latlng.lng]);return}pl.bindPopup(wayPopup(w,ll),{maxWidth:280}).openPopup(e.latlng)});
+  pl.addTo(groups[g]);ways.set(w.id,{w,ll,pl});return 1;
+}
+const LBL={highway:'Tipo',sac_scale:'Scala CAI/SAC',surface:'Fondo',tracktype:'Tipo carrareccia',smoothness:'Scorrevolezza',incline:'Pendenza',trail_visibility:'Visibilità traccia','mtb:scale:uphill':'Salita MTB',ref:'Numero',operator:'Gestore'};
+function wayPopup(w,ll){
+  const t=w.tags||{};const g=gradeOf(t);
+  const rows=Object.entries(LBL).filter(([k])=>t[k]).map(([k,l])=>`<tr><td>${esc(l)}</td><td>${esc(t[k])}</td></tr>`).join('');
+  const no=t.bicycle==='no'||t.access==='no'||t.access==='private';
+  return `<div class="pop"><h4>${esc(t.name||GR[g][0])}</h4>
+  <div style="margin:-2px 0 4px;font-weight:600;color:${ridden.has(w.id)?'#b08900':'#4d6b5c'}">${ridden.has(w.id)?'Già percorso in una tua uscita':'Mai percorso'}</div>
+  <table><tr><td>Grado MTB</td><td>${esc(t['mtb:scale']??'non indicato')}</td></tr><tr><td>Lunghezza</td><td>${km(wayLen(ll))}</td></tr>${rows}</table>
+  ${no?`<div class="warn">Accesso bici vietato o privato (${esc(t.bicycle==='no'?'bicycle=no':t.access)})</div>`:''}
+  <div class="acts"><button data-act="addway" data-id="${w.id}">Aggiungi al giro</button><button data-act="notehere" data-id="${w.id}">Nota qui</button><a href="https://www.openstreetmap.org/way/${w.id}" target="_blank" rel="noopener">Apri in OSM</a></div></div>`;
+}
+/* i sentieri si caricano a riquadri di circa 3 km: richieste piccole e veloci, salvate dopo il primo caricamento */
+const TS=0.03;const tLoaded=new Set(),tPending=new Map();let lastErr='';
+const tk=(x,y)=>x+'_'+y;
+function tilesIn(b){const r=[];for(let x=Math.floor(b.getWest()/TS);x<=Math.floor(b.getEast()/TS);x++)for(let y=Math.floor(b.getSouth()/TS);y<=Math.floor(b.getNorth()/TS);y++)r.push(tk(x,y));return r}
+function tilesOfPts(pts){const s=new Set();pts.forEach(p=>s.add(tk(Math.floor(p[1]/TS),Math.floor(p[0]/TS))));return [...s]}
+const inLoaded=b=>tilesIn(b).every(k=>tLoaded.has(k));
+/* sentieri già scaricati nel repository GitHub (data/), aggiornati ogni settimana: se ci sono, si usano quelli */
+const LOCAL=fetch('data/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>j&&{...j,set:new Set(j.tiles)}).catch(()=>null);
+function inLocalArea(ix,k){const [x,y]=k.split('_').map(Number);const [S,W,N,E]=ix.bbox;return (x+1)*TS>W&&x*TS<E&&(y+1)*TS>S&&y*TS<N}
+async function localTile(k){
+  const ix=await LOCAL;if(!ix||ix.ts!==TS||!inLocalArea(ix,k))return null;
+  if(!ix.set.has(k))return [];
+  const r=await fetch('data/tiles/'+k+'.json');if(!r.ok)throw new Error('file '+k+' non trovato');
+  return (await r.json()).map(w=>{const g=[];for(let i=0;i<w.g.length;i+=2)g.push({lat:w.g[i],lon:w.g[i+1]});return {id:w.id,tags:w.t,geometry:g}});
+}
+function loadTile(k){
+  if(tLoaded.has(k))return Promise.resolve(true);if(tPending.has(k))return tPending.get(k);
+  const [x,y]=k.split('_').map(Number);const bb=[y*TS,x*TS,(y+1)*TS,(x+1)*TS].map(n=>n.toFixed(4)).join(',');
+  const q=`[out:json][timeout:25];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
+  const pr=(async()=>{let el=await localTile(k);if(el)return el;el=await cacheGet(k);if(!el){el=(await overpass(q)).elements;cachePut(k,el)}return el})().then(el=>{for(const w of el){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
+    .catch(e=>{lastErr=e.message;return false}).finally(()=>tPending.delete(k));
+  tPending.set(k,pr);return pr;
+}
+async function loadTiles(keys){const r=await loadTiles0(keys);if(ridden.size)refreshDone();return r}
+async function loadTiles0(keys){
+  keys=keys.filter(k=>!tLoaded.has(k));if(!keys.length)return true;
+  const c=map.getCenter();const ctr=k=>{const [x,y]=k.split('_').map(Number);return Math.hypot((x+.5)*TS-c.lng,(y+.5)*TS-c.lat)};
+  keys.sort((a,b)=>ctr(a)-ctr(b)); /* prima i riquadri al centro dello schermo */
+  let ok=0,n=0;setStatus(`Carico i sentieri… 0/${keys.length}`,true);
+  const ix=await LOCAL;
+  if(ix){const loc=keys.filter(k=>inLocalArea(ix,k));keys=keys.filter(k=>!inLocalArea(ix,k));
+    const res=await Promise.all(loc.map(k=>loadTile(k)));res.forEach(r=>{n++;if(r)ok++});
+    if(!keys.length){const tot=[...ways.values()].filter(o=>!o.road).length;setStatus(`${tot} sentieri · dati del ${ix.updated}`);return ok===n}}
+  const total=n+keys.length;
+  for(const k of keys){if(await loadTile(k))ok++;n++;setStatus(`Carico i sentieri… ${n}/${total}${n>ok?' ('+(n-ok)+' non riusciti: '+lastErr+')':''}`,true)}
+  const tot=[...ways.values()].filter(o=>!o.road).length;
+  if(ok<total){setStatus(`${tot} sentieri · alcune zone non caricate`);toast('Server dei sentieri lento ('+lastErr+'). Riprova tra poco.')}
+  else setStatus(`${tot} sentieri sulla mappa`);
+  return ok===total;
+}
+async function loadTrails(force,area){
+  if(!area&&map.getZoom()<13){if(force)toast('Avvicinati (zoom 13 o più) per caricare i sentieri');return false}
+  const keys=tilesIn(area||map.getBounds());
+  if(keys.length>40){if(force)toast('Zona troppo grande: avvicinati un po’');return false}
+  return loadTiles(keys);
+}
+let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=13)mt=setTimeout(()=>loadTrails(false),900)});
 
-// ---------- download ----------
-// Una sola richiesta con TUTTI i modelli insieme: evita il blocco di Open-Meteo
-// (troppe richieste ravvicinate) che prima lasciava passare un solo modello.
-function url(vars, list){
-  list = list || locs;
-  const p = new URLSearchParams({
-    latitude: list.map(l=>l.lat).join(','),
-    longitude: list.map(l=>l.lon).join(','),
-    elevation: list.map(l=>l.alt).join(','),
-    hourly: vars.join(','), models: MODELS.map(m=>m.id).join(','),
-    timezone: 'Europe/Rome', forecast_days: '7', past_days: '2', wind_speed_unit: 'kmh'
-  });
-  return 'https://api.open-meteo.com/v1/forecast?' + p.toString();
+/* ---------- PARCHI ---------- */
+const parks=L.layerGroup();const parkSeen=new Set();let parksOn=store.get('mtb.parks',true);if(parksOn)parks.addTo(map);
+let localParksDone=false;
+function drawPark(id,nm,segs){if(parkSeen.has(id)||!segs.length)return;parkSeen.add(id);
+  L.polyline(segs,{color:'#9c36b5',weight:3,dashArray:'2 7',opacity:.85}).bindPopup(`<div class="pop"><h4>${esc(nm)}</h4><div>Confine di area protetta. Controlla il regolamento: in alcune zone (es. cuore del Parco del Mercantour) la bici è vietata.</div></div>`).addTo(parks)}
+async function loadParks(){
+  if(!parksOn)return;
+  const ix=await LOCAL;
+  if(ix&&!localParksDone){try{const r=await fetch('data/parks.json');if(r.ok){(await r.json()).forEach(p=>drawPark(p.id,p.name,p.segs.map(f=>{const o=[];for(let i=0;i<f.length;i+=2)o.push([f[i],f[i+1]]);return o})));localParksDone=true}}catch(e){}}
+  if(ix){const c=map.getCenter(),[S,W,N,E]=ix.bbox;if(c.lat>S&&c.lat<N&&c.lng>W&&c.lng<E)return}
+  if(map.getZoom()<9)return;const b=map.getBounds().pad(.3);
+  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(n=>n.toFixed(3)).join(',');
+  try{const j=await overpass(`[out:json][timeout:40];(rel["boundary"~"^(national_park|protected_area)$"](${bb});rel["leisure"="nature_reserve"](${bb}););out tags geom;`);
+    for(const r of j.elements){if(parkSeen.has(r.id))continue;parkSeen.add(r.id);const nm=(r.tags&&r.tags.name)||'Area protetta';
+      const segs=(r.members||[]).filter(m=>m.type==='way'&&m.geometry&&m.role!=='inner').map(m=>m.geometry.map(p=>[p.lat,p.lon]));
+      if(!segs.length)continue;
+      L.polyline(segs,{color:'#9c36b5',weight:3,dashArray:'2 7',opacity:.85}).bindPopup(`<div class="pop"><h4>${esc(nm)}</h4><div>Confine di area protetta. Controlla il regolamento: in alcune zone (es. cuore del Parco del Mercantour) la bici è vietata.</div></div>`).addTo(parks)}}
+  catch(e){}
 }
-// scarica tutti i modelli in un colpo solo e li divide per modello (chiavi tipo temperature_2m_<id>)
-async function fetchAll(list){
-  list = list || locs;
-  let r = await fetchT(url(VARS, list), 20000);
-  if (!r.ok) r = await fetchT(url(VARS.filter(v => v !== 'freezing_level_height'), list), 20000);
-  if (!r.ok) throw new Error('meteo ' + r.status);
-  let j = await r.json();
-  if (j && j.error) throw new Error(j.reason);
-  if (!Array.isArray(j)) j = [j];   // con una sola località la risposta è un oggetto
-  const ok = [];
-  MODELS.forEach(m => {
-    const ld = j.map(x => {
-      const h = x.hourly || {}, o = {time: h.time || []};
-      VARS.forEach(v => { o[v] = (h[v + '_' + m.id] ?? h[v]) ?? null; });
-      return o;
-    });
-    if (ld.length === list.length && ld[0].time.length &&
-        ld[0].temperature_2m && ld[0].temperature_2m.some(v => v != null))
-      ok.push({id: m.id, locs: ld});   // tiene il modello solo se ha davvero dati
-  });
-  return ok;
-}
-async function load(){
-  if (loading) return;
-  loading = true; $('bRef').classList.add('spin');
-  let ok = [];
-  try{ ok = await fetchAll(); }catch(e){ ok = []; }
-  if (ok.length){ raw = {ts: Date.now(), key: locKey(), models: ok}; LS.set('ml.raw', raw); msg(''); }
-  else msg(raw ? 'Nessuna connessione: mostro le ultime previsioni salvate.' : 'Impossibile scaricare le previsioni. Controlla la connessione e riprova.');
-  loading = false; $('bRef').classList.remove('spin');
-  render();
-  refreshBias();   // dopo aver mostrato le previsioni, taro sulle centraline in sottofondo
-}
-function msg(t){ $('msg').innerHTML = t ? '<div class="msg">' + esc(t) + '</div>' : ''; }
+let pt;map.on('moveend',()=>{clearTimeout(pt);pt=setTimeout(loadParks,1500)});
 
-// ---------- Taratura sulla centralina locale: correzione della temperatura ----------
-// Confronto le temperature PASSATE dei modelli con quelle REALI misurate dalle
-// centraline (Arpa Pancani e SimoMarco a Limone) e tolgo lo scarto medio alle
-// previsioni future. Correggo solo la temperatura, con limiti prudenti: se ho
-// pochi dati non correggo nulla (non deve mai peggiorare).
-let bias = LS.get('ml.bias', {});   // chiave "lat,lon" -> array[24] di scarti °C per ora del giorno (modello meno reale)
-let anchor = LS.get('ml.anchor', {}); // chiave "lat,lon" -> {temp, ts}: ultima temperatura reale, per ancorare le prossime ore
-let dynw = LS.get('ml.dynw', {});     // id modello -> moltiplicatore di peso (pagella sugli ultimi giorni)
-function dynFor(id){ const v = dynw[id]; return (typeof v === 'number' && isFinite(v) && v > 0) ? v : 1; }
-function biasKey(l){ return l.lat.toFixed(3) + ',' + l.lon.toFixed(3); }
-const ZERO24 = () => new Array(24).fill(0);
-function biasFor(li){ const v = locs[li] ? bias[biasKey(locs[li])] : null; return (Array.isArray(v) && v.length === 24) ? v : ZERO24(); }
-function nearIdx(lat, lon){ let bi = -1, bd = 9; locs.forEach((l,i) => { const d = Math.hypot(l.lat-lat, l.lon-lon); if (d < bd){ bd = d; bi = i; } }); return bd < 0.04 ? bi : -1; }  // ~4 km
-// "ora di orologio" italiana di un istante -> "2026-11-16T07" (indipendente dal fuso del telefono)
-function oraRoma(ms){ try{ return new Date(ms).toLocaleString('sv-SE', {timeZone:'Europe/Rome'}).slice(0,13).replace(' ','T'); }catch(e){ return null; } }
-async function obsArpa(code){   // ritorna la serie oraria (per la taratura) e l'ultima lettura (per l'ancoraggio)
-  // 1) Meteo 3R: serie ogni 30 min e ultima lettura fresca (ancoraggio migliore)
-  try{
-    const j = await m3rRaw(code);
-    if (j){
-      const D = j.DATI || {}, T = D.T, TM = D.DATA_ORA, S = j.DATI_STAT || {};
-      if (Array.isArray(T) && Array.isArray(TM)){
-        const rows = [];
-        for (let i = 0; i < T.length; i++){ if (T[i] == null) continue; const t = m3rT(TM[i]); if (isFinite(t)) rows.push({t, temp: +T[i]}); }
-        if (rows.length){
-          const series = rows.map(r => ({k: oraRoma(r.t), temp: r.temp}));
-          const lt = m3rT(S.T_LAST_DATA), ltemp = m3rNum(S.T_LAST);
-          const last = (isFinite(lt) && ltemp != null) ? {temp: ltemp, ts: lt} : {temp: rows[rows.length-1].temp, ts: rows[rows.length-1].t};
-          return {series, last};
-        }
-      }
-    }
-  }catch(e){}
-  // 2) riserva: api_realtime
-  const j = await getJson('https://utility.arpa.piemonte.it/api_realtime/data_pie?station_code=' + code + '&page_size=500');
-  if (!j || !Array.isArray(j.data)) return {series: [], last: null};
-  const rows = j.data.filter(r => r.air_temperature != null).map(r => ({t: Date.parse(r.date), temp: +r.air_temperature})).filter(o => isFinite(o.t) && isFinite(o.temp));
-  const series = rows.map(r => ({k: oraRoma(r.t), temp: r.temp}));
-  const last = rows.length ? rows.reduce((b, o) => o.t > b.t ? o : b) : null;
-  return {series, last: last ? {temp: last.temp, ts: last.t} : null};
+/* ---------- POSIZIONE / REGISTRAZIONE ---------- */
+let me=null,meAcc=null,watchId=null,follow=false,recording=false,rec=null,recLine=null,wake=null,lastPos=null;
+function startWatch(){
+  if(watchId!=null)return;if(!navigator.geolocation){toast('GPS non disponibile in questo browser');return}
+  watchId=navigator.geolocation.watchPosition(onPos,e=>toast('GPS: '+e.message),{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
 }
-// storico del termometro giardino (SwitchBot, ~1010 m come Limone paese): è il riferimento giusto per Limone
-function obsGarden(){ const h = LS.get('ml.sbhist', {}); return Object.keys(h).map(k => ({k, temp: +h[k]})).filter(o => isFinite(o.temp)); }
-const median = a => { if (!a.length) return null; a = a.slice().sort((x,y) => x - y); return a[Math.floor(a.length/2)]; };
-// Scarto medio (modello meno reale) PER OGNI ORA DEL GIORNO. Per ogni ora uso una
-// finestra di ±1 h (così ho abbastanza campioni) e la mediana. Dove i dati mancano
-// ripiego sullo scarto medio generale. Restituisce array[24] oppure null.
-function calcBias(modelPast, obs){
-  if (!modelPast || !obs.length) return null;
-  const mh = {};
-  modelPast.forEach(h => { if (h.temp != null) mh[h.k] = h.temp; });
-  const perOra = Array.from({length:24}, () => []), tutti = [];
-  obs.forEach(o => { const m = mh[o.k]; if (m == null) return; const d = m - o.temp, hh = +o.k.slice(11,13); perOra[hh].push(d); tutti.push(d); });
-  if (tutti.length < 8) return null;                    // pochi confronti in comune: non mi fido
-  const gen = median(tutti);
-  const out = ZERO24();
-  for (let h = 0; h < 24; h++){
-    const win = perOra[(h+23)%24].concat(perOra[h], perOra[(h+1)%24]);  // ±1 ora
-    const m = win.length >= 3 ? median(win) : gen;
-    out[h] = Math.max(-6, Math.min(6, m));              // limite di sicurezza ±6 °C
-  }
-  return out;
+function onPos(p){
+  const ll=[p.coords.latitude,p.coords.longitude];lastPos=p;
+  if(!me){me=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),interactive:false}).addTo(map);meAcc=L.circle(ll,{radius:p.coords.accuracy,weight:1,color:'#1971c2',fillOpacity:.08,interactive:false}).addTo(map)}
+  me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(p.coords.accuracy);
+  if(follow){map.setView(ll,Math.max(map.getZoom(),15));follow=recording}
+  if(recording&&p.coords.accuracy<40){const pts=rec.pts;const prev=pts[pts.length-1];
+    if(!prev||map.distance(prev,ll)>6){pts.push([+ll[0].toFixed(6),+ll[1].toFixed(6),p.coords.altitude!=null?Math.round(p.coords.altitude):null,Date.now()]);
+      if(prev)rec.dist+=map.distance(prev,ll);recLine.addLatLng(ll);
+      const m=nearest(ll[0],ll[1],25,rec.curId);rec.curId=m?m.id:null;
+      store.set('mtb.recDraft',rec);if(panel==='rec')renderPanel()}}
 }
-async function refreshBias(){
-  if (!raw || !raw.models) return;
-  const ora = nowKey().slice(0,13);                     // ora attuale in ora italiana
-  const past = {};                                      // temp passate del modello combinato, per località
-  locs.forEach((l,li) => { const {H} = build(raw.models, li, 0); past[li] = H.filter(h => h.t.slice(0,13) < ora).map(h => ({k: h.t.slice(0,13), temp: h.temp})); });
-  await loadSwitchbot();   // registra una lettura del giardino e aggiorna lo storico
-  const [oGiardino, oArpa] = [obsGarden(), await obsArpa('S4613')];
-  const nb = Object.assign({}, bias);
-  // ancoraggio: salvo la temperatura REALE di adesso (giardino per Limone, Arpa per Pancani)
-  const na = {};
-  const iL0 = nearIdx(44.2016, 7.5764), iP0 = nearIdx(44.1617, 7.5908);
-  if (iL0 >= 0 && sb && sb.temp != null) na[biasKey(locs[iL0])] = {temp: sb.temp, ts: sb.when};
-  if (iP0 >= 0 && oArpa.last) na[biasKey(locs[iP0])] = {temp: oArpa.last.temp, ts: oArpa.last.ts};
-  const aL0 = iL0 >= 0 ? na[biasKey(locs[iL0])] : null, aP0 = iP0 >= 0 ? na[biasKey(locs[iP0])] : null;
-  if (aL0 && aP0 && locs[iL0].alt !== locs[iP0].alt){   // località senza centralina: interpolo per quota
-    locs.forEach((l,li) => { if (li === iL0 || li === iP0) return;
-      const f = (l.alt - locs[iL0].alt) / (locs[iP0].alt - locs[iL0].alt);
-      na[biasKey(l)] = {temp: Math.round((aL0.temp + (aP0.temp - aL0.temp) * f) * 10) / 10, ts: Math.min(aL0.ts, aP0.ts)}; });
-  }
-  anchor = na; LS.set('ml.anchor', anchor);
-  const smussa = (li, grezzo) => {   // media smorzata ora per ora: si muove piano
-    if (!grezzo || !locs[li]) return null;
-    const k = biasKey(locs[li]), prev = (Array.isArray(nb[k]) && nb[k].length === 24) ? nb[k] : grezzo;
-    const v = grezzo.map((g,h) => Math.round((prev[h]*0.5 + g*0.5)*10)/10);
-    nb[k] = v; return v;
-  };
-  const iL = nearIdx(44.2016, 7.5764), iP = nearIdx(44.1617, 7.5908);   // Limone paese / Pancani
-  const bL = iL >= 0 ? smussa(iL, calcBias(past[iL], oGiardino)) : null;   // Limone: tarato sul giardino SwitchBot
-  const bP = iP >= 0 ? smussa(iP, calcBias(past[iP], oArpa.series)) : null; // Pancani: tarato su Arpa
-  // località senza centralina (es. Limonetto): interpolo per quota tra Limone e Pancani, ora per ora
-  if (bL && bP && iL >= 0 && iP >= 0 && locs[iL].alt !== locs[iP].alt){
-    locs.forEach((l,li) => { if (li === iL || li === iP) return;
-      const f = (l.alt - locs[iL].alt) / (locs[iP].alt - locs[iL].alt);
-      nb[biasKey(l)] = bL.map((v,h) => Math.round(Math.max(-6, Math.min(6, v + (bP[h]-v)*f))*10)/10); });
-  }
-  bias = nb; LS.set('ml.bias', bias);
-
-  // ---- Pesi dinamici: "pagella" di ogni modello sugli ultimi giorni, confrontato con le centraline ----
-  const obsMap = o => { const m = {}; o.forEach(x => { m[x.k] = x.temp; }); return m; };
-  const scoreAt = (li, obs) => {   // errore medio (MAE) di ogni modello alla località li
-    if (li < 0 || !obs.length) return {};
-    const om = obsMap(obs), out = {};
-    raw.models.forEach(mm => {
-      const d = mm.locs[li]; if (!d || !d.time) return;
-      let s = 0, n = 0;
-      d.time.forEach((t,i) => { const k = t.slice(0,13); if (k >= ora) return; const ov = om[k], mv = d.temperature_2m ? d.temperature_2m[i] : null; if (ov != null && mv != null){ s += Math.abs(mv - ov); n++; } });
-      if (n >= 6) out[mm.id] = s / n;
-    });
-    return out;
-  };
-  const sL = scoreAt(iL, oGiardino), sP = scoreAt(iP, oArpa.series), maeById = {};
-  MODELS.forEach(m => { const v = [sL[m.id], sP[m.id]].filter(x => x != null); if (v.length) maeById[m.id] = v.reduce((s,x) => s+x, 0) / v.length; });
-  const maes = Object.values(maeById);
-  if (maes.length >= 3){
-    const ref = maes.slice().sort((a,b) => a-b)[Math.floor(maes.length/2)] || 1;   // errore mediano di riferimento
-    const nd = Object.assign({}, dynw);
-    MODELS.forEach(m => { const e = maeById[m.id]; if (e == null) return;
-      const grezzo = Math.max(0.5, Math.min(2, ref / Math.max(0.3, e)));   // meno errore -> peso più alto (limite 0.5–2×)
-      nd[m.id] = Math.round((dynFor(m.id)*0.6 + grezzo*0.4) * 100) / 100;   // smorzato: si muove piano
-    });
-    dynw = nd; LS.set('ml.dynw', dynw);
-  }
-  render();
+$('#locBtn').onclick=()=>{follow=true;startWatch();if(lastPos)onPos(lastPos)};
+async function startRec(){
+  startWatch();rec={name:'Uscita del '+today(),start:Date.now(),pts:[],dist:0};recording=true;follow=true;
+  recLine=L.polyline([],{color:'#1971c2',weight:5}).addTo(map);
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  $('#recNav').classList.add('rec');renderPanel();
+}
+async function stopRec(){
+  recording=false;$('#recNav').classList.remove('rec');try{wake&&wake.release()}catch(e){}wake=null;
+  const r=rec;rec=null;if(recLine){map.removeLayer(recLine);recLine=null}
+  if(r&&r.pts.length>1){
+    const t={name:r.name,start:r.start,end:Date.now(),raw:r.pts,pts:r.pts,dist:r.dist};
+    await snapTrack(t);
+    tracks.unshift(t);saveTracks();computeRidden();
+    toast('Uscita salvata: '+km(t.dist)+(t.share!=null?' · '+Math.round(t.share*100)+'% su sentieri':''));showTrack(t)}
+  else toast('Traccia troppo corta, non salvata');
+  try{localStorage.removeItem('mtb.recDraft')}catch(e){}
+  renderPanel();
 }
 
-// ---------- calcoli ----------
-function wmed(a){ // mediana pesata
-  if (!a.length) return null;
-  a = a.slice().sort((x,y) => x.v - y.v);
-  const tot = a.reduce((s,o) => s + o.w, 0); let c = 0;
-  for (const o of a){ c += o.w; if (c >= tot/2) return o.v; }
-  return a[a.length-1].v;
+/* ---------- SENTIERI GIÀ FATTI ---------- */
+try{map.createPane('done').style.zIndex=395}catch(e){}
+const doneLayer=L.layerGroup().addTo(map);let ridden=new Set();let doneMode=store.get('mtb.doneMode','show');
+function computeRidden(){ridden=new Set();tracks.forEach(t=>((t.stats&&t.stats.ids)||[]).forEach(id=>ridden.add(id)));refreshDone()}
+function refreshDone(){
+  doneLayer.clearLayers();
+  for(const [id,o] of ways){if(!o.pl)continue;const did=ridden.has(id);
+    o.pl.setStyle({opacity:doneMode==='todo'&&did?.12:.9});
+    if(did&&doneMode==='show')L.polyline(o.ll,{pane:'done',color:'#ffd43b',weight:12,opacity:.8,interactive:false}).addTo(doneLayer)}
 }
-function wdir(a){ // direzione media (vettoriale)
-  if (!a.length) return null;
-  let x = 0, y = 0;
-  a.forEach(o => { const r = o.v * Math.PI/180; x += Math.sin(r)*o.w; y += Math.cos(r)*o.w; });
-  return (Math.atan2(x,y)*180/Math.PI + 360) % 360;
+function riddenKm(){let m=0,n=0;for(const id of ridden){const o=ways.get(id);if(o&&!o.road){m+=wayLen(o.ll);n++}}return {m,n}}
+
+/* ---------- PERCORSO SUI SENTIERI (routing) ---------- */
+let snapPlan=store.get('mtb.snapPlan',true);
+let G=null,Gn=-1;const KC=new Map();
+const key=p=>{const k=p[0].toFixed(6)+','+p[1].toFixed(6);KC.set(k,p);return k};
+/* costo di un tratto: le strade costano di più dei sentieri; i sentieri oltre la difficoltà scelta sono esclusi */
+let gOpt={maxG:9,roadK:1.6};const PLAN_OPT={maxG:9,roadK:1.6};
+function edgeCost(o,d){
+  if(o.road)return d*gOpt.roadK;const tg=o.w.tags||{};
+  const sc=tg['mtb:scale'];if(sc!=null){const n=parseInt(sc,10);if(!isNaN(n)&&n>gOpt.maxG)return Infinity}
+  if(tg.bicycle==='no'||tg.access==='no'||tg.access==='private')return d*20;
+  return d;
 }
-const fin = v => Number.isFinite(v) ? v : null;
-const avg = a => { a = a.filter(v => v != null); return a.length ? a.reduce((s,v)=>s+v,0)/a.length : null; };
-// temperatura di bulbo umido (Stull 2011): è quella che conta per decidere neve o pioggia
-function wetBulb(T, rh){
-  if (T == null) return null;
-  if (rh == null) return T;
-  rh = Math.max(1, Math.min(100, rh));
-  return T*Math.atan(0.151977*Math.sqrt(rh+8.313659)) + Math.atan(T+rh) - Math.atan(rh-1.676331) + 0.00391838*Math.pow(rh,1.5)*Math.atan(0.023101*rh) - 4.686035;
+let gKey='';
+function buildGraph(){
+  const k=gOpt.maxG+'/'+gOpt.roadK+'/'+ways.size;if(G&&gKey===k)return;G=new Map();
+  const add=(a,b,d,r)=>{let x=G.get(a);if(!x)G.set(a,x=[]);x.push([b,d,r])};
+  for(const o of ways.values()){const ll=o.ll,r=o.road?1:0;for(let i=1;i<ll.length;i++){const d=edgeCost(o,map.distance(ll[i-1],ll[i]));if(!isFinite(d))continue;const a=key(ll[i-1]),b=key(ll[i]);add(a,b,d,r);add(b,a,d,r)}}
+  gKey=k;
 }
-// stima resa di un cannone da neve Demaclenko in funzione del bulbo umido.
-// Soglia ~-2,5°C per iniziare; resa piena verso -9°C e oltre. I valori intermedi
-// sono una stima (il dosaggio reale lo gestisce il software della macchina); gli
-// estremi (soglia e massimo a freddo) sono solidi. Max per modello: dati Demaclenko.
-const CANNONI = [
-  {id:'lancia', n:'Lancia / giraffa',         max:18},
-  {id:'220',    n:'Demaclenko 220 (piccolo)', max:34.5},
-  {id:'ventus', n:'Demaclenko Ventus 4.0',    max:90},
-  {id:'titan',  n:'Demaclenko Titan 4.0',     max:120}
-];
-function cannoneSel(){ const id = LS.get('ml.cannone','220'); return CANNONI.find(x => x.id === id) || CANNONI[0]; }
-function resaCannone(tw){
-  if (tw == null) return null;
-  if (tw > -2.5) return {m3: 0, caldo: true};        // troppo caldo: non si fa neve
-  let frac = 0.26 + 0.123 * (-tw - 3);               // ~26% a -3°C, 100% a -9°C
-  frac = Math.max(0.12, Math.min(1, frac));
-  return {m3: Math.round(cannoneSel().max * frac), caldo: false};
+/* percorso più breve tra due punti agganciati; pen = tratti già usati (costano 4 volte tanto) */
+function shortest(sa,sb,pen){
+  buildGraph();const ex=new Map();const addX=(a,b,d,r)=>{let x=ex.get(a);if(!x)ex.set(a,x=[]);x.push([b,d,r])};
+  const link=(s,id)=>{const o=ways.get(s.id),ll=o.ll,P=[s.lat,s.lng],r=o.road?1:0;[ll[s.i],ll[s.i+1]].forEach(q=>{const d=edgeCost(o,map.distance(P,q));if(!isFinite(d))return;const k=key(q);addX(id,k,d,r);addX(k,id,d,r)})};
+  link(sa,'A');link(sb,'B');
+  if(sa.id===sb.id&&sa.i===sb.i){const d=map.distance([sa.lat,sa.lng],[sb.lat,sb.lng]);addX('A','B',d,ways.get(sa.id).road?1:0)}
+  const dist=new Map([['A',0]]),prev=new Map(),prevR=new Map(),h=[[0,'A']];
+  const push=(it)=>{h.push(it);let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p}};
+  const pop=()=>{const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m}}return top};
+  let steps=0;
+  while(h.length&&steps++<400000){const [d,u]=pop();if(u==='B')break;if(d>dist.get(u))continue;
+    for(const [v,w0,r] of (G.get(u)||[]).concat(ex.get(u)||[])){const w=pen&&pen.has(u+'|'+v)?w0*4:w0;const nd=d+w;if(nd<(dist.has(v)?dist.get(v):Infinity)){dist.set(v,nd);prev.set(v,u);prevR.set(v,r);push([nd,v])}}}
+  if(!prev.has('B'))return null;
+  const ks=[];for(let u='B';u;u=prev.get(u))ks.push(u);ks.reverse();
+  const pt=u=>u==='A'?[sa.lat,sa.lng]:u==='B'?[sb.lat,sb.lng]:KC.get(u);
+  const path=ks.map(pt);let len=0,road=0,reused=0;const edges=[],rf=[];
+  for(let i=1;i<ks.length;i++){const d=map.distance(pt(ks[i-1]),pt(ks[i]));len+=d;rf.push(prevR.get(ks[i])?1:0);if(prevR.get(ks[i]))road+=d;const e=ks[i-1]+'|'+ks[i];edges.push(e,ks[i]+'|'+ks[i-1]);if(pen&&pen.has(e))reused+=d}
+  return {path,edges,len,road,reused,rf};
 }
-function resaHtml(tw){
-  const r = resaCannone(tw);
-  if (r == null) return '';
-  const c = cannoneSel();
-  // semaforo: 🟢 buona resa (bulbo ≤ -5°C) · 🟠 minima (-5…-2,5°C) · 🔴 non si fa neve (> -2,5°C)
-  const sem = tw > -2.5 ? '🔴' : tw > -5 ? '🟠' : '🟢';
-  const val = r.caldo ? '🔴 bulbo troppo alto' : sem + ' ~' + r.m3 + ' m³/h';
-  return kv('Resa ' + c.n.replace('Demaclenko ', ''), val + ' · max ' + c.max + ' m³/h');
-}
-// riclassifica un'ora: dato pioggia (mm), bulbo umido e temperatura aria, torna cm di neve (0 se pioggia)
-function neveDaBulbo(pr, Tw, Tair){
-  if (!(pr >= 0.05)) return 0;
-  if (Tw == null) return null;                              // dati insufficienti: lascio la neve del modello
-  if (Tair != null && Tair > 3.5) return 0;                // troppo caldo: pioggia comunque (paracadute)
-  if (Tw > 1.2) return 0;                                   // sopra ~1,2°C di bulbo umido: pioggia
-  const slr = Tw >= 0 ? 5 : Tw >= -3 ? 8 : Tw >= -8 ? 13 : 17;   // rapporto neve/acqua: più freddo = più soffice (vicino a 0°C neve bagnata e pesante)
-  return Math.round(pr * slr / 10 * 10) / 10;
+async function planClick(ll){
+  if(!snapPlan){undo.push(route.length);route.push(ll);redrawRoute();return}
+  const last=route[route.length-1];
+  const area=last?L.latLngBounds([last,ll]).pad(.3):L.latLng(ll).toBounds(1500);
+  if(!inLoaded(area)){setStatus('Carico i sentieri della zona…',true);await loadTrails(true,area);
+    if(!inLoaded(area)){undo.push(route.length);route.push(ll);redrawRoute();toast('Sentieri non disponibili ora: tratto in linea dritta');return}}
+  const s=nearest(ll[0],ll[1],60);
+  if(!s){undo.push(route.length);route.push(ll);redrawRoute();toast('Nessun sentiero vicino: tratto in linea dritta');return}
+  const P=[+s.lat.toFixed(6),+s.lng.toFixed(6)];
+  undo.push(route.length);
+  if(!last){route=[P];redrawRoute();return}
+  gOpt=PLAN_OPT;const s0=nearest(last[0],last[1],60);const seg=s0&&shortest(s0,s);
+  if(seg){route=route.concat(seg.path.slice(1).map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]));redrawRoute()}
+  else{route.push(P);redrawRoute();toast('Sentieri non collegati qui: tratto in linea dritta')}
 }
 
-function build(models, li, corr){
-  corr = corr || 0;   // correzione temperatura (°C) tarata sulla centralina locale
-  const ms = models.map(x => ({m: MODELS.find(m => m.id === x.id), d: x.locs[li]})).filter(x => x.m && x.d);
-  ms.forEach(x => x.w = x.m.w * dynFor(x.m.id));   // peso effettivo = peso base × pagella recente del modello
-  let times = [];
-  ms.forEach(x => { if (x.d.time.length > times.length) times = x.d.time; });
-  ms.forEach(x => {
-    const idx = {}; x.d.time.forEach((t,i) => idx[t] = i);
-    x.a = {};
-    VARS.forEach(v => { const arr = x.d[v]; x.a[v] = times.map(t => { const i = idx[t]; return arr && i != null && arr[i] != null ? arr[i] : null; }); });
-  });
-  // Correzione temperatura PER ORA DEL GIORNO (corr[0..23], scarto medio sulla centralina),
-  // ma applicata SOLO quando è probabile l'inversione termica in conca: cielo sereno e poco
-  // vento. Con nuvole o vento l'inversione non si forma e la correzione si annulla da sola.
-  if (corr && corr.some(v => v)){
-    const comb = (v,i) => wmed(ms.map(x => ({v: x.a[v][i], w: x.w})).filter(o => o.v != null));
-    const fac = times.map((t,i) => {
-      const cc = comb('cloud_cover', i), ws = comb('wind_speed_10m', i);
-      let f = 1;
-      if (cc != null) f *= Math.max(0, Math.min(1, (85 - cc) / 70));   // nuvoloso -> poca inversione
-      if (ws != null) f *= Math.max(0, Math.min(1, (18 - ws) / 14));   // ventoso -> niente inversione
-      return f;
-    });
-    ms.forEach(x => { x.a.temperature_2m = x.a.temperature_2m.map((v,i) => v == null ? null : v - (corr[+times[i].slice(11,13)] || 0) * fac[i]); });
-  }
-  const H = times.map((t,i) => {
-    const g = v => ms.map(x => ({v: x.a[v][i], w: x.w})).filter(o => o.v != null);
-    return {t, temp: wmed(g('temperature_2m')), pr: wmed(g('precipitation')), sn: wmed(g('snowfall')),
-            ws: wmed(g('wind_speed_10m')), wg: wmed(g('wind_gusts_10m')), wd: wdir(g('wind_direction_10m')),
-            cc: wmed(g('cloud_cover')), fz: wmed(g('freezing_level_height'))};
-  });
-  // NEVE o PIOGGIA decisa localmente dalla temperatura TARATA + umidità (bulbo umido),
-  // invece di fidarsi del campo "neve" di ogni modello: più giusto per la quota di Limone.
-  H.forEach((h,i) => {
-    const rh = wmed(ms.map(x => ({v: x.a.relative_humidity_2m[i], w: x.w})).filter(o => o.v != null));
-    h.rh = rh;
-    const Tw = wetBulb(h.temp, rh), nv = neveDaBulbo(h.pr || 0, Tw, h.temp);
-    if (nv != null) h.sn = nv;   // se mancano i dati per decidere, lascio la neve del modello
-  });
-  const oggi = nowKey().slice(0,10);
-  const dates = [...new Set(times.map(t => t.slice(0,10)))].filter(d => d >= oggi);  // le ore passate restano in H, ma i giorni partono da oggi
-  const D = dates.map(d => {
-    const ii = []; times.forEach((t,i) => { if (t.startsWith(d)) ii.push(i); });
-    const per = ms.map(x => {
-      const T = ii.map(i => x.a.temperature_2m[i]).filter(v => v != null);
-      if (T.length < 20) return null; // il modello non copre tutto il giorno
-      const sum = v => ii.reduce((s,i) => s + (x.a[v][i] || 0), 0);
-      const mx = v => fin(Math.max(...ii.map(i => x.a[v][i]).filter(v => v != null)));
-      const hasSn = ii.some(i => x.a.snowfall[i] != null);
-      return {m: x.m, w: x.w, tmin: Math.min(...T), tmax: Math.max(...T), pr: sum('precipitation'),
-              sn: hasSn ? sum('snowfall') : null, ws: mx('wind_speed_10m'), wg: mx('wind_gusts_10m')};
-    }).filter(Boolean);
-    const hh = H.filter(h => h.t.startsWith(d));
-    const g = k => per.filter(p => p[k] != null).map(p => ({v: p[k], w: p.w}));
-    let day;
-    if (per.length){
-      day = {tmin: wmed(g('tmin')), tmax: wmed(g('tmax')), pr: wmed(g('pr')), sn: wmed(g('sn')), ws: wmed(g('ws')), wg: wmed(g('wg'))};
-    } else {
-      const T = hh.map(h => h.temp).filter(v => v != null);
-      day = {tmin: fin(Math.min(...T)), tmax: fin(Math.max(...T)),
-             pr: hh.reduce((s,h) => s + (h.pr||0), 0), sn: hh.reduce((s,h) => s + (h.sn||0), 0),
-             ws: fin(Math.max(...hh.map(h => h.ws).filter(v => v != null))), wg: fin(Math.max(...hh.map(h => h.wg).filter(v => v != null)))};
-    }
-    const wet = hh.filter(h => (h.pr||0) >= 0.1 && h.fz != null);
-    const fz = wet.length ? Math.min(...wet.map(h => h.fz)) : null;
-    day.sn = hh.reduce((s,h) => s + (h.sn || 0), 0);   // totale neve del giorno coerente con la riclassificazione oraria
-    Object.assign(day, {d, per, hours: hh, cc: avg(hh.map(h => h.cc)), snowLine: fz != null ? Math.max(0, Math.round((fz - 300)/50)*50) : null});
-    day.rel = reliab(per, day);
-    return day;
-  });
-  return {H, D, ms};
+/* ---------- AGGANCIO AI SENTIERI (map matching) ---------- */
+const CELL=0.002;let grid=new Map(),gridN=-1;
+function buildGrid(){
+  if(gridN===ways.size)return;grid=new Map();
+  for(const [id,o] of ways){const ll=o.ll;for(let i=1;i<ll.length;i++){const a=ll[i-1],b=ll[i];
+    const x0=Math.floor(Math.min(a[1],b[1])/CELL),x1=Math.floor(Math.max(a[1],b[1])/CELL),y0=Math.floor(Math.min(a[0],b[0])/CELL),y1=Math.floor(Math.max(a[0],b[0])/CELL);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const k=x+','+y;let c=grid.get(k);if(!c)grid.set(k,c=[]);c.push([id,i-1])}}}
+  gridN=ways.size;
 }
-function reliab(per, day){
-  if (per.length < 2) return 'bassa';
-  const wetShare = per.filter(p => p.pr >= 1).length / per.length;
-  const agree = day.pr >= 1 ? wetShare : 1 - wetShare;
-  const tx = per.map(p => p.tmax), tsp = Math.max(...tx) - Math.min(...tx);
-  if (agree >= 0.8 && tsp <= 3) return 'alta';
-  if (agree < 0.6 || tsp > 5) return 'bassa';
-  return 'media';
+/* tratto di sentiero più vicino entro maxD metri; prefer = sentiero su cui eravamo (evita salti tra sentieri paralleli) */
+function nearest(lat,lng,maxD,prefer){
+  buildGrid();const cx=Math.floor(lng/CELL),cy=Math.floor(lat/CELL);const kx=Math.cos(lat*Math.PI/180)*111320,ky=110540;let best=null;
+  for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){const c=grid.get(x+','+y);if(!c)continue;
+    for(const [id,i] of c){const ll=ways.get(id).ll;const a=ll[i],b=ll[i+1];
+      const ax=(a[1]-lng)*kx,ay=(a[0]-lat)*ky,dx=(b[1]-a[1])*kx,dy=(b[0]-a[0])*ky;const L2=dx*dx+dy*dy;
+      let t=L2?-(ax*dx+ay*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(ax+dx*t,ay+dy*t);const dd=id===prefer?d-8:d;
+      if(d<=maxD&&(!best||dd<best.dd))best={id,i,d,dd,lat:a[0]+(b[0]-a[0])*t,lng:a[1]+(b[1]-a[1])*t}}}
+  return best;
+}
+function matchTrack(raw){
+  let out=[];let prev=null,on=0;const wid=[];
+  for(const p of raw){const m=nearest(p[0],p[1],25,prev&&prev.id);wid.push(m?m.id:null);
+    if(!m){out.push([p[0],p[1],p[2],p[3],1]);prev=null;continue}
+    on++;
+    if(prev&&prev.id===m.id&&prev.i!==m.i){const ll=ways.get(m.id).ll;const seq=[];
+      if(m.i>prev.i)for(let k=prev.i+1;k<=m.i;k++)seq.push(ll[k]);else for(let k=prev.i;k>m.i;k--)seq.push(ll[k]);
+      const viaLen=wayLen([[prev.lat,prev.lng],...seq,[m.lat,m.lng]]),direct=map.distance([prev.lat,prev.lng],[m.lat,m.lng]);
+      if(viaLen<direct*3+50)seq.forEach(v=>out.push([v[0],v[1],null,null,0]))}
+    out.push([+m.lat.toFixed(6),+m.lng.toFixed(6),p[2],p[3],0]);prev=m}
+  /* toglie i salti brevi del GPS (meno di 3 punti fuori sentiero tra due tratti agganciati) */
+  const clean=[];for(let i=0;i<out.length;){if(out[i][4]){let j=i;while(j<out.length&&out[j][4])j++;
+      if(j-i>=3||i===0||j===out.length)for(let k=i;k<j;k++)clean.push(out[k]);i=j}else clean.push(out[i++])}
+  return {pts:clean,share:raw.length?on/raw.length:0,wid};
+}
+function trackStats(raw,wid){
+  const st={dist:0,up:0,dn:0,dur:0,road:0,off:0,trail:0,grades:{},named:{}};const ids=new Set();
+  for(let i=1;i<raw.length;i++){const d=map.distance(raw[i-1],raw[i]);st.dist+=d;const id=wid[i];
+    if(id==null){st.off+=d;continue}const o=ways.get(id);if(!o)continue;
+    if(o.road){st.road+=d;continue}
+    st.trail+=d;ids.add(id);const tg=o.w.tags||{};const g=gradeOf(tg);st.grades[g]=(st.grades[g]||0)+d;
+    const nm=tg.name||(tg.ref?'Sentiero '+tg.ref:'');if(nm){const k=nm+'|'+g;st.named[k]=(st.named[k]||0)+d}}
+  let base=null;for(const p of raw){if(p[2]==null)continue;if(base==null){base=p[2];continue}const dz=p[2]-base;if(dz>=4){st.up+=dz;base=p[2]}else if(dz<=-4){st.dn-=dz;base=p[2]}}
+  const ts=raw.map(p=>p[3]).filter(Boolean);if(ts.length>1)st.dur=ts[ts.length-1]-ts[0];
+  st.named=Object.entries(st.named).filter(([,m])=>m>=150).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,m])=>{const [n,g]=k.split('|');return [n,g,Math.round(m)]});
+  ['dist','up','dn','road','off','trail'].forEach(k=>st[k]=Math.round(st[k]));Object.keys(st.grades).forEach(k=>st.grades[k]=Math.round(st.grades[k]));
+  st.ids=[...ids];
+  return st;
+}
+async function snapTrack(t){
+  const raw=t.raw||t.pts.map(p=>p.slice(0,4));if(raw.length<2)return t;
+  setStatus('Aggancio la traccia ai sentieri…',true);
+  await loadTiles(tilesOfPts(raw));
+  const m=matchTrack(raw);t.raw=raw;t.pts=m.pts;t.share=m.share;t.stats=trackStats(raw,m.wid);t.dist=t.stats.dist;
+  setStatus(`Traccia agganciata alla mappa (${Math.round(m.share*100)}% dei punti)`);return t;
+}
+document.addEventListener('visibilitychange',async()=>{if(recording&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+
+/* ---------- GIRO (pianificazione) ---------- */
+let route=store.get('mtb.route',[]);let elev=null;
+const routeLine=L.polyline(route,{color:'#e8590c',weight:5,opacity:.95}).addTo(map);
+const routePts=L.layerGroup().addTo(map);
+function routeLen(){return wayLen(route)}
+function redrawRoute(){routeLine.setLatLngs(route);routePts.clearLayers();addArrows(route,'#e8590c',routePts,arrEvery());if(route.length){L.circleMarker(route[0],{radius:7,color:'#fff',fillColor:'#2b9348',fillOpacity:1,weight:2}).addTo(routePts);L.circleMarker(route[route.length-1],{radius:7,color:'#fff',fillColor:'#c92a2a',fillOpacity:1,weight:2}).addTo(routePts)}store.set('mtb.route',route);elev=null;if(panel==='plan')renderPanel()}
+let undo=[];
+function addToRoute(ll){
+  undo.push(route.length);
+  if(!route.length)route=ll.slice();
+  else{const end=route[route.length-1];const dA=map.distance(end,ll[0]),dB=map.distance(end,ll[ll.length-1]);route=route.concat(dB<dA?ll.slice().reverse():ll)}
+  redrawRoute();toast('Tratto aggiunto · giro '+km(routeLen()));
+}
+async function elevOf(pts){
+  const tot=wayLen(pts);const N=Math.min(100,Math.max(2,Math.round(tot/50)));
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+map.distance(pts[i-1],pts[i]));
+  const samp=[];for(let k=0;k<N;k++){const d=tot*k/(N-1);let i=1;while(i<cum.length-1&&cum[i]<d)i++;const f=cum[i]===cum[i-1]?0:(d-cum[i-1])/(cum[i]-cum[i-1]);samp.push([pts[i-1][0]+(pts[i][0]-pts[i-1][0])*f,pts[i-1][1]+(pts[i][1]-pts[i-1][1])*f,d])}
+  const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+samp.map(s=>s[0].toFixed(5)).join(',')+'&longitude='+samp.map(s=>s[1].toFixed(5)).join(','));
+  if(!r.ok)throw new Error('quote non disponibili');const e=(await r.json()).elevation;
+  let up=0,dn=0;for(let i=1;i<e.length;i++){const d=e[i]-e[i-1];if(d>0)up+=d;else dn-=d}
+  return {e,d:samp.map(s=>s[2]),up,dn,min:Math.min(...e),max:Math.max(...e)};
+}
+async function calcElev(){
+  if(route.length<2)return;setStatus('Calcolo il dislivello…',true);
+  try{elev=await elevOf(route);setStatus('Dislivello calcolato')}
+  catch(e){toast('Dislivello non disponibile ora');setStatus('Sentieri MTB · Alpi del Mare')}
+  renderPanel();
 }
 
-// ---------- formattazione ----------
-function icoH(h){
-  const hr = +h.t.slice(11,13), night = hr < 7 || hr >= 18;
-  return ico(h.pr||0, h.sn||0, h.cc, night, 0.1, 1);
-}
-function ico(pr, sn, cc, night, lo, hi){
-  if (sn >= lo){   // neve: un solo fiocco, più grande quando nevica di più (non sborda mai sulle altre colonne)
-    const sz = sn >= lo*20 ? 1.35 : sn >= lo*6 ? 1.05 : 0.8;   // forte / media / debole
-    return '<span style="font-size:' + sz + 'em;display:inline-block">❄️</span>';
-  }
-  if (pr >= hi) return '🌧️';
-  if (pr >= lo) return night ? '🌧️' : '🌦️';
-  if (cc == null) return '·';
-  if (cc >= 75) return '☁️';
-  if (cc >= 40) return night ? '☁️' : '⛅';
-  if (cc >= 15) return night ? '🌙' : '🌤️';
-  return night ? '🌙' : '☀️';
-}
-const nfmt = v => v == null ? '–' : v < 0.05 ? '0' : v < 10 ? (Math.round(v*10)/10).toString().replace('.', ',') : Math.round(v).toString();
-const r0 = v => v == null ? '–' : Math.round(v);
-const card = d => ['N','NE','E','SE','S','SO','O','NO'][Math.round(d/45) % 8];
-const arrow = d => d == null ? '' : '<span class="arr" style="transform:rotate(' + Math.round((d+180)%360) + 'deg)">↑</span>';
-function dayName(d, i){
-  const dt = new Date(d + 'T12:00:00');
-  if (i === 0) return 'Oggi';
-  if (i === 1) return 'Domani';
-  return GIORNI[dt.getDay()];
-}
-const dayNum = d => { const p = d.split('-'); return +p[2] + '/' + +p[1]; };
-function nowKey(){
-  const n = new Date(), p = x => String(x).padStart(2,'0');
-  return n.getFullYear() + '-' + p(n.getMonth()+1) + '-' + p(n.getDate()) + 'T' + p(n.getHours()) + ':00';
-}
-const relTxt = {alta:'Affidabilità alta', media:'Affidabilità media', bassa:'Affidabilità bassa'};
-// stato del cielo dalla nuvolosità (0-100%) del modello per l'ora attuale
-function cieloTxt(cc){ if (cc == null) return '–'; if (cc < 15) return 'Sereno'; if (cc < 40) return 'Poco nuv.'; if (cc < 75) return 'Nuvoloso'; return 'Coperto'; }
-// avviso vento forte: raffica massima prevista nelle prossime 48 ore
-function ventoHtml(H, ni){
-  let mx = -1, mt = null;
-  for (let i = ni; i < Math.min(ni + 48, H.length); i++){ const g = H[i].wg; if (g != null && g > mx){ mx = g; mt = H[i].t; } }
-  if (mx < 50) return '';   // sotto i 50 km/h non avviso
-  const lvl = mx >= 90 ? ['Vento molto forte', '#ff2a2a'] : mx >= 70 ? ['Vento forte', '#ff9b00'] : ['Vento teso', '#ffd34e'];
-  let quando = '';
-  if (mt){ const d = mt.slice(0,10), oggi = nowKey().slice(0,10), dt = new Date(d + 'T12:00:00');
-    const g = d === oggi ? 'oggi' : (new Date(oggi + 'T12:00:00').getTime() + 864e5 === dt.getTime() ? 'domani' : GIORNI[dt.getDay()]);
-    quando = g + ' verso le ' + mt.slice(11,13); }
-  return '<div class="allerta" style="border-color:' + lvl[1] + '">' +
-    '<div class="al-h">💨 ' + lvl[0] + '</div>' +
-    '<div class="al-s">Raffiche fino a ' + r0(mx) + ' km/h' + (quando ? ' · ' + quando : '') + ' (prossime 48 h)</div></div>';
-}
-// riassunto neve fresca attesa nei 7 giorni (totale, nevicata principale, intervallo tra i modelli)
-function neveHtml(D){
-  const tot = D.reduce((s,d) => s + (d.sn || 0), 0);
-  if (tot < 1) return '';   // niente neve in vista: non mostro nulla
-  let peak = null, pi = 0; D.forEach((d,i) => { if ((d.sn||0) >= 0.5 && (!peak || d.sn > peak.sn)){ peak = d; pi = i; } });
-  // stima unica: totale combinato (per ogni giorno usa i modelli migliori disponibili)
-  return '<div class="allerta" style="border-color:#7cc4ff">' +
-    '<div class="al-h">❄️ Neve prevista nei 7 giorni: ~' + nfmt(tot) + ' cm</div>' +
-    (peak ? '<div class="al-s">Nevicata principale: ' + dayName(peak.d, pi) + ' ' + dayNum(peak.d) + ' · ' + nfmt(peak.sn) + ' cm</div>' : '') +
-    '</div>';
-}
-// quanti modelli sono d'accordo su pioggia/neve: più onesto del solo numero
-function accordoHtml(d){
-  const m = d.per ? d.per.length : 0; if (!m) return '';
-  const nR = d.per.filter(p => (p.pr || 0) >= 0.5).length;
-  const nS = d.per.filter(p => p.sn != null && p.sn >= 0.5).length;
-  let s = '🌧️ ' + nR + '/' + m + ' danno pioggia';
-  if (nS > 0) s += ' · ❄️ ' + nS + '/' + m + ' neve';
-  return '<div class="note" style="padding:2px 12px 8px">Accordo modelli: ' + s + '</div>';
-}
-
-// ---------- interfaccia ----------
-function renderLocs(){
-  $('locs').innerHTML = locs.map((l,i) =>
-    '<button data-i="' + i + '" class="' + (i === cur ? 'on' : '') + '">' + esc(l.nome) + '<span>' + r0(l.alt) + ' m</span></button>').join('');
-}
-function render(){
-  renderLocs();
-  const M = $('main');
-  if (!raw || !raw.models || !raw.models.length){ M.innerHTML = '<div class="empty">Nessuna previsione ancora scaricata.<br>Tocca ↻ per aggiornare.</div>'; $('upd').textContent = '—'; return; }
-  if (raw.key !== locKey()) msg('Hai cambiato le località: tocca ↻ per aggiornare le previsioni.');
-  const corr = biasFor(cur), tarata = corr.some(v => v);
-  const {H, D, ms} = build(raw.models, cur, corr);
-  const t = new Date(raw.ts);
-  $('upd').textContent = 'Aggiornato ' + t.toLocaleDateString('it-IT',{day:'numeric',month:'short'}) + ' ' + t.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) + ' · ' + ms.length + ' modelli' + (tarata ? ' · temp. tarata' : '');
-
-  const nk = nowKey();
-  let ni = H.findIndex(h => h.t === nk); if (ni < 0) ni = 0;
-  // ANCORAGGIO: "incollo" l'ora corrente alla temperatura reale della centralina e sfumo nelle 6 ore successive
-  const an = anchor[biasKey(locs[cur])]; let ancorato = false;
-  if (an && an.temp != null && Date.now() - an.ts < 2*3600e3 && H[ni] && H[ni].temp != null){
-    const off = an.temp - H[ni].temp;
-    if (Math.abs(off) <= 8){
-      for (let i = ni; i < H.length; i++){ if (H[i].temp == null) continue; const dec = Math.max(0, 1 - (i - ni) / 6); H[i].temp = Math.round((H[i].temp + off * dec) * 10) / 10; }
-      ancorato = true;
-    }
-  }
-  const h = H[ni] || {}, today = D[0] || {};
-  const next3 = H.slice(ni, ni+3);
-  const p3 = next3.reduce((s,x) => s + (x.pr||0), 0), s3 = next3.reduce((s,x) => s + (x.sn||0), 0);
-  let html = '<div class="card"><div class="now"><div class="ico">' + icoH(h) + '</div><div><div class="t">' + r0(h.temp) + '°</div>' +
-    '<div class="sub">' + esc(locs[cur].nome) + ' · ' + r0(locs[cur].alt) + ' m · ore ' + (h.t ? h.t.slice(11,16) : '') + '</div>' +
-    '<div class="rel"><span class="dot ' + today.rel + '"></span>' + relTxt[today.rel] + ' oggi</div></div></div>' +
-    '<div class="stats">' +
-      '<div class="stat"><b>' + r0(h.ws) + '</b><i>vento km/h</i></div>' +
-      '<div class="stat"><b>' + r0(h.wg) + '</b><i>raffiche km/h</i></div>' +
-      '<div class="stat"><b>' + (h.wd != null ? arrow(h.wd) + ' ' + card(h.wd) : '–') + '</b><i>da</i></div>' +
-      '<div class="stat"><b class="r">' + nfmt(p3) + '</b><i>mm prossime 3 ore</i></div>' +
-      '<div class="stat"><b class="s">' + nfmt(s3) + '</b><i>cm neve prossime 3 ore</i></div>' +
-      '<div class="stat"><b>' + (h.fz != null ? r0(h.fz) : '–') + '</b><i>zero termico m</i></div>' +
-      '<div class="stat"><b style="font-size:17px">' + cieloTxt(h.cc) + '</b><i>cielo ora' + (h.cc != null ? ' (' + r0(h.cc) + '%)' : '') + '</i></div>' +
-      '<div class="stat"><b>' + (today.snowLine != null ? today.snowLine : '–') + '</b><i>quota neve m (oggi)</i></div>' +
-    '</div>' +
-    (tarata ? (() => { const cc = corr[+(h.t ? h.t.slice(11,13) : nowKey().slice(11,13))] || 0; return '<div class="note" style="padding:8px 0 0">🎯 Temperatura tarata sulla centralina locale' + (cc ? ' (ora ' + (cc > 0 ? '−' : '+') + Math.abs(cc).toString().replace('.', ',') + '°C)' : '') + ', corretta ora per ora.</div>'; })() : '') +
-    (ancorato ? '<div class="note" style="padding:4px 0 0">📍 Temperatura attuale ancorata alla centralina reale, sfuma nei modelli nelle prossime ore.</div>' : '') +
-    '</div>';
-
-  html += ventoHtml(H, ni);
-  html += neveHtml(D);
-  html += '<h2>Prossimi giorni</h2>';
-  D.forEach((d,i) => {
-    const night = false;
-    const ic = ico(d.pr||0, d.sn||0, d.cc, night, 0.5, 3);
-    let hrs = d.hours; if (i === 0) hrs = hrs.filter(x => x.t >= nk);
-    const anySnow = (d.sn||0) >= 0.1;
-    html += '<div class="day' + (openDay === d.d ? ' open' : '') + '"><div class="dh" data-d="' + d.d + '">' +
-      '<div class="dn"><b>' + dayName(d.d,i) + ' ' + dayNum(d.d) + '</b><span><span class="dot ' + d.rel + '"></span>' + d.rel + '</span></div>' +
-      '<div class="di">' + ic + '</div>' +
-      '<div class="dv"><span class="r' + ((d.pr||0) < 0.1 ? ' z' : '') + '">💧 ' + nfmt(d.pr) + ' mm</span>' +
-        (anySnow ? '<span class="s">❄️ ' + nfmt(d.sn) + ' cm</span>' : '') +
-        '<span class="w">💨 ' + r0(d.ws) + ' / ' + r0(d.wg) + ' km/h</span></div>' +
-      '<div class="dt"><b>' + r0(d.tmax) + '°</b><span>' + r0(d.tmin) + '°</span></div></div>' +
-      '<div class="dd"><div class="hours">' + hrs.map(x =>
-        '<div class="h">' + x.t.slice(11,13) + '<div class="hi">' + icoH(x) + '</div><b>' + r0(x.temp) + '°</b>' +
-        '<div class="r' + ((x.pr||0) < 0.05 ? ' z' : '') + '">' + nfmt(x.pr) + ' mm</div>' +
-        ((x.sn||0) >= 0.05 ? '<div class="s">' + nfmt(x.sn) + ' cm</div>' : '') +
-        '<div class="w">' + arrow(x.wd) + ' ' + r0(x.ws) + '</div><div class="w">raf. ' + r0(x.wg) + '</div></div>').join('') +
-      '</div>' + accordoHtml(d) +
-      (d.snowLine != null ? '<div class="note">Quota neve stimata quando precipita: circa ' + d.snowLine + ' m</div>' : '') +
-      (d.per.length ? '<table class="models"><tr><th>Modello</th><th>min/max</th><th>mm</th><th>neve</th><th>raff.</th></tr>' +
-        d.per.slice().sort((a,b) => b.w - a.w).map(p =>
-          '<tr><td>' + esc(p.m.n) + '</td><td>' + r0(p.tmin) + '/' + r0(p.tmax) + '°</td><td>' + nfmt(p.pr) + '</td><td>' + (p.sn == null ? '–' : nfmt(p.sn)) + '</td><td>' + r0(p.wg) + '</td></tr>').join('') +
-        '<tr class="fin"><td>Previsione finale</td><td>' + r0(d.tmin) + '/' + r0(d.tmax) + '°</td><td>' + nfmt(d.pr) + '</td><td>' + nfmt(d.sn) + '</td><td>' + r0(d.wg) + '</td></tr></table>'
-        : '<div class="note">Per questo giorno arrivano solo dati parziali dai modelli.</div>') +
-      '</div></div>';
-  });
-  html += sfHtml();
-  M.innerHTML = html;
-
-  $('foot').innerHTML = 'Ogni valore è la mediana pesata dei modelli disponibili, con più peso a quelli ad alta risoluzione sulle Alpi (MeteoSvizzera, AROME, ItaliaMeteo). ' +
-    'Il pallino indica quanto i modelli sono d\'accordo. Tocca un giorno per vedere le ore e il confronto tra i modelli.<br>' +
-    'Modelli usati ora: ' + ms.map(x => esc(x.m.n)).join(', ') + '.<br>' +
-    'Versione app: 53 · Dati: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).';
-}
-
-
-// ---------- Snow-Forecast (widget ufficiale), radar (RainViewer) e mappe (Windy) ----------
-function sfHtml(){
-  return '<h2>Nevicate · Snow-Forecast</h2>' +
-    '<div class="frame"><iframe title="Snow-Forecast Limone Piemonte" scrolling="no" style="height:360px" src="https://www.snow-forecast.com/resorts/LimonePiemonte/forecasts/widget/mid/m"></iframe></div>' +
-    '<a class="src" href="https://it.snow-forecast.com/resorts/LimonePiemonte/6day/mid?utm_source=embeddable&utm_medium=widget&utm_campaign=LimonePiemonte" target="_blank" rel="noopener">Previsione completa su <u>Snow-Forecast.com</u> →</a>';
-}
-const WL = {radar:'Radar', wind:'Vento', rain:'Pioggia', snowAccu:'Neve'};
-function windyUrl(ov){
-  const p = new URLSearchParams({lat:'44.20', lon:'7.58', detailLat:'44.20', detailLon:'7.58', zoom:'9',
-    level:'surface', overlay: ov, product:'ecmwf', menu:'', message:'true', marker:'true', calendar: ov === 'wind' ? 'now' : '24',
-    pressure:'', type:'map', location:'coordinates', detail:'', metricWind:'km/h', metricTemp:'°C', metricRain:'mm', metricSnow:'cm'});
-  return 'https://embed.windy.com/embed2.html?' + p.toString();
-}
-function radarHtml(){
-  return '<h2>Radar e mappe</h2><div class="seg" id="wlSeg">' +
-    Object.keys(WL).map(k => '<button data-wl="' + k + '" class="' + (k === 'radar' ? 'on' : '') + '">' + WL[k] + '</button>').join('') + '</div>' +
-    '<div class="frame" id="rBox" style="background:#0b1e33"><div id="rmap" style="height:420px"></div></div>' +
-    '<div class="frame" id="wBox" hidden><iframe id="wlFrame" title="Mappa Windy" style="height:420px" allowfullscreen></iframe></div>' +
-    '<div class="seg" id="rCtl"><button id="rplay">▶ Animazione</button><button id="rtime" disabled>Radar…</button></div>' +
-    '<span class="src" id="rSrc">Radar delle ultime 2 ore. Se non vedi zone colorate, ora non piove e non nevica in zona.</span>' +
-    '<span class="src" id="wSrc" hidden></span>';
-}
-let rmap = null, rTimer = null;
-function loadLeaflet(){
-  return new Promise((res, rej) => {
-    if (window.L) return res();
-    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(c);
-    const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s);
-  });
-}
-function stopRadar(){ if (rTimer){ clearInterval(rTimer); rTimer = null; } const b = $('rplay'); if (b) b.textContent = '▶ Animazione'; }
-async function initRadar(){
-  stopRadar();
-  if (rmap){ try{ rmap.remove(); }catch(e){} rmap = null; }
-  const box = $('rmap'); if (!box) return;
-  try{ await loadLeaflet(); }catch(e){ box.innerHTML = '<div class="note" style="padding:16px">Mappa non disponibile senza connessione.</div>'; return; }
-  let j = null;
-  try{ j = await (await fetchT('https://api.rainviewer.com/public/weather-maps.json', 8000)).json(); }catch(e){}
-  if (!$('rmap') || !liveOn) return;
-  rmap = L.map(box, {zoomControl: true}).setView([44.17, 7.58], 8);
-  L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap · © OpenTopoMap (CC-BY-SA)', subdomains: 'abc', maxZoom: 12, opacity: .85}).addTo(rmap);
-  L.circleMarker([44.2016, 7.5764], {radius: 6, color: '#ffc857', weight: 2, fillOpacity: .9}).addTo(rmap).bindTooltip('Limone');
-  const frames = j && j.radar ? (j.radar.past || []).concat(j.radar.nowcast || []) : [];
-  if (!frames.length){ $('rtime').textContent = 'Radar non disponibile ora'; return; }
-  const layers = frames.map(f => L.tileLayer(j.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png',
-    {opacity: 0, maxNativeZoom: 7, maxZoom: 12, attribution: 'Radar © RainViewer'}).addTo(rmap));
-  let i = frames.length - 1;
-  const show = k => {
-    layers.forEach((l, n) => l.setOpacity(n === k ? 0.8 : 0));
-    const d = new Date(frames[k].time * 1000);
-    $('rtime').textContent = (k === frames.length - 1 ? 'Ultimo radar ' : 'Radar ') + pad(d.getHours()) + ':' + pad(d.getMinutes());
-  };
-  show(i);
-  $('rplay').onclick = () => {
-    if (rTimer){ stopRadar(); i = frames.length - 1; show(i); return; }
-    $('rplay').textContent = '⏸ Ferma';
-    rTimer = setInterval(() => { i = (i + 1) % frames.length; show(i); }, 600);
-  };
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-wl]'); if (!b) return;
-  const ov = b.dataset.wl;
-  [...$('wlSeg').children].forEach(x => x.classList.toggle('on', x === b));
-  const isR = ov === 'radar';
-  $('rBox').hidden = !isR; $('rCtl').hidden = !isR; $('rSrc').hidden = !isR; $('wBox').hidden = isR; $('wSrc').hidden = isR;
-  $('wSrc').textContent = ov === 'wind' ? 'Mappa del vento: Windy.com · premi ▶ in basso per le prossime ore' : 'Mappa: Windy.com · scegli 12 ore, 24 ore, 3 o 5 giorni in basso';
-  if (isR){ stopRadar(); if (rmap) setTimeout(() => rmap.invalidateSize(), 50); }
-  else { stopRadar(); $('wlFrame').src = windyUrl(ov); }
-});
-
-
-// ---------- allerta meteo (bollettino ufficiale Protezione Civile / Centro Funzionale Arpa Piemonte) ----------
-const LIV = [
-  {k:'ROSSA',     c:'#fd6767', t:'Allerta rossa'},
-  {k:'ARANCIONE', c:'#f0bf01', t:'Allerta arancione'},
-  {k:'GIALLA',    c:'#f8f865', t:'Allerta gialla'},
-  {k:'NESSUNA',   c:'#90c985', t:'Nessuna allerta'}
-];
-function livello(p){
-  if (!p) return null;
-  const v = ['Per rischio idrogeologico','Per rischio idraulico','Per rischio temporali','Rappresentata nella mappa'].map(k => p[k] || '').join(' | ').toUpperCase();
-  return LIV.find(l => l.k === 'NESSUNA' ? v.includes('NESSUNA ALLERTA') : v.includes('ALLERTA ' + l.k)) || null;
-}
-function rischi(p){
-  return ['idrogeologico','idraulico','temporali'].map(r => {
-    const m = (p['Per rischio ' + r] || '').toUpperCase().match(/ALLERTA (GIALLA|ARANCIONE|ROSSA)/);
-    return m ? 'rischio ' + r + ' (' + m[1].toLowerCase() + ')' : null;
-  }).filter(Boolean);
-}
-let al = LS.get('ml.al', null);
-async function loadAllerta(){
-  const own = (LS.get('ml.proxy','') || DEF_PROXY).trim().replace(/\/+$/, '');
-  try{
-    const r = await fetchT(own + '/?allerta=' + encodeURIComponent('Limone Piemonte'), 20000);
-    if (r.ok){ const j = await r.json(); if (j && (j.today || j.tomorrow)){ al = Object.assign({}, j, {ts: Date.now()}); LS.set('ml.al', al); } }
-  }catch(e){}
-  renderAllerta();
-}
-function renderAllerta(){
-  const el = $('allerta'); if (!el) return;
-  if (!al || !al.bollettino){ el.innerHTML = ''; return; }
-  // il bollettino ha "oggi" e "domani" riferiti al giorno in cui è uscito
-  const b = al.bollettino, bd = b.slice(0,4) + '-' + b.slice(4,6) + '-' + b.slice(6,8);
-  const today = nowKey().slice(0,10), dd = (a, c) => Math.round((new Date(c + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
-  const off = dd(bd, today); // 0 = uscito oggi, 1 = uscito ieri
-  const giorni = [];
-  if (off === 0){ giorni.push(['Oggi', al.today], ['Domani', al.tomorrow]); }
-  else if (off === 1){ giorni.push(['Oggi', al.tomorrow]); }
-  else { el.innerHTML = ''; return; } // bollettino troppo vecchio: non lo mostro
-  const rows = giorni.map(([lab, p]) => {
-    const l = livello(p); if (!l) return '';
-    const r = rischi(p);
-    return '<div class="al-d"><span class="al-dot" style="background:' + l.c + '"></span><b>' + lab + '</b>&nbsp;' + l.t + (r.length ? ' · ' + r.join(', ') : '') + '</div>';
-  }).join('');
-  if (!rows){ el.innerHTML = ''; return; }
-  const worst = giorni.map(g => livello(g[1])).filter(Boolean).sort((x, y) => LIV.indexOf(x) - LIV.indexOf(y))[0];
-  const zona = (al.today && al.today['Nome zona']) || (al.tomorrow && al.tomorrow['Nome zona']) || '';
-  el.innerHTML = '<a class="allerta" style="border-color:' + worst.c + '" href="https://www.arpa.piemonte.it/bollettini" target="_blank" rel="noopener">' +
-    '<div class="al-h">Allerta meteo · Limone' + (zona ? ' <span style="font-weight:400;color:var(--mut)">(zona ' + esc(zona) + ')</span>' : '') + '</div>' + rows +
-    '<div class="al-s">Bollettino ufficiale del ' + b.slice(6,8) + '/' + b.slice(4,6) + ' ore ' + b.slice(9,11) + ':' + b.slice(11,13) + ' · tocca per i bollettini Arpa →</div></a>';
-}
-
-
-// ---------- scheda Cerca: previsioni per una località qualsiasi + Arpa vicina ----------
-function haversine(la1, lo1, la2, lo2){
-  const R = 6371, d = x => x * Math.PI / 180;
-  const a = Math.sin(d(la2-la1)/2)**2 + Math.cos(d(la1))*Math.cos(d(la2))*Math.sin(d(lo2-lo1)/2)**2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-async function geocode(q){
-  try{
-    const r = await fetchT('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=6&language=it&format=json', 10000);
-    const j = await r.json();
-    return (j.results || []).map(x => ({nome: x.name, lat: x.latitude, lon: x.longitude, alt: Math.round(x.elevation || 0),
-      extra: [x.admin1, x.country].filter(Boolean).join(', ')}));
-  }catch(e){ return []; }
-}
-async function searchForecast(loc){
-  let ok = [];
-  try{ ok = await fetchAll([{lat: loc.lat, lon: loc.lon, alt: loc.alt}]); }catch(e){ ok = []; }
-  return ok.length ? ok : null;
-}
-function fcHtml(models, loc){
-  const {H, D, ms} = build(models, 0);
-  const nk = nowKey();
-  let ni = H.findIndex(h => h.t === nk); if (ni < 0) ni = 0;
-  const h = H[ni] || {}, today = D[0] || {};
-  const next3 = H.slice(ni, ni+3);
-  const p3 = next3.reduce((s,x) => s + (x.pr||0), 0), s3 = next3.reduce((s,x) => s + (x.sn||0), 0);
-  let html = '<div class="card"><div class="now"><div class="ico">' + icoH(h) + '</div><div><div class="t">' + r0(h.temp) + '°</div>' +
-    '<div class="sub">' + esc(loc.nome) + ' · ' + r0(loc.alt) + ' m · ore ' + (h.t ? h.t.slice(11,16) : '') + '</div>' +
-    '<div class="rel"><span class="dot ' + today.rel + '"></span>' + relTxt[today.rel] + ' oggi</div></div></div>' +
-    '<div class="stats">' +
-      '<div class="stat"><b>' + r0(h.ws) + '</b><i>vento km/h</i></div>' +
-      '<div class="stat"><b>' + r0(h.wg) + '</b><i>raffiche km/h</i></div>' +
-      '<div class="stat"><b>' + (h.wd != null ? arrow(h.wd) + ' ' + card(h.wd) : '–') + '</b><i>da</i></div>' +
-      '<div class="stat"><b class="r">' + nfmt(p3) + '</b><i>mm 3 ore</i></div>' +
-      '<div class="stat"><b class="s">' + nfmt(s3) + '</b><i>cm neve 3 ore</i></div>' +
-      '<div class="stat"><b>' + (h.fz != null ? r0(h.fz) : '–') + '</b><i>zero termico m</i></div>' +
-      '<div class="stat"><b style="font-size:17px">' + cieloTxt(h.cc) + '</b><i>cielo ora' + (h.cc != null ? ' (' + r0(h.cc) + '%)' : '') + '</i></div>' +
-      '<div class="stat"><b>' + (today.snowLine != null ? today.snowLine : '–') + '</b><i>quota neve m</i></div>' +
-    '</div></div>';
-  html += neveHtml(D);
-  html += '<h2>Prossimi giorni</h2>';
-  D.forEach((d,i) => {
-    const ic = ico(d.pr||0, d.sn||0, d.cc, false, 0.5, 3), anySnow = (d.sn||0) >= 0.1;
-    let hrs = d.hours; if (i === 0) hrs = hrs.filter(x => x.t >= nk);
-    html += '<div class="day"><div class="dh" data-d="' + d.d + '">' +
-      '<div class="dn"><b>' + dayName(d.d,i) + ' ' + dayNum(d.d) + '</b><span><span class="dot ' + d.rel + '"></span>' + d.rel + '</span></div>' +
-      '<div class="di">' + ic + '</div>' +
-      '<div class="dv"><span class="r' + ((d.pr||0) < 0.1 ? ' z' : '') + '">💧 ' + nfmt(d.pr) + ' mm</span>' +
-        (anySnow ? '<span class="s">❄️ ' + nfmt(d.sn) + ' cm</span>' : '') +
-        '<span class="w">💨 ' + r0(d.ws) + ' / ' + r0(d.wg) + '</span></div>' +
-      '<div class="dt"><b>' + r0(d.tmax) + '°</b><span>' + r0(d.tmin) + '°</span></div></div>' +
-      '<div class="dd"><div class="hours">' + hrs.map(x =>
-        '<div class="h">' + x.t.slice(11,13) + '<div class="hi">' + icoH(x) + '</div><b>' + r0(x.temp) + '°</b>' +
-        '<div class="r' + ((x.pr||0) < 0.05 ? ' z' : '') + '">' + nfmt(x.pr) + ' mm</div>' +
-        ((x.sn||0) >= 0.05 ? '<div class="s">' + nfmt(x.sn) + ' cm</div>' : '') +
-        '<div class="w">' + arrow(x.wd) + ' ' + r0(x.ws) + '</div><div class="w">raf. ' + r0(x.wg) + '</div></div>').join('') +
-      '</div>' + accordoHtml(d) +
-      (d.snowLine != null ? '<div class="note">Quota neve stimata quando precipita: circa ' + d.snowLine + ' m</div>' : '') +
-      (d.per.length ? '<table class="models"><tr><th>Modello</th><th>min/max</th><th>mm</th><th>neve</th><th>raff.</th></tr>' +
-        d.per.slice().sort((a,b) => b.w - a.w).map(p =>
-          '<tr><td>' + esc(p.m.n) + '</td><td>' + r0(p.tmin) + '/' + r0(p.tmax) + '°</td><td>' + nfmt(p.pr) + '</td><td>' + (p.sn == null ? '–' : nfmt(p.sn)) + '</td><td>' + r0(p.wg) + '</td></tr>').join('') +
-        '<tr class="fin"><td>Previsione finale</td><td>' + r0(d.tmin) + '/' + r0(d.tmax) + '°</td><td>' + nfmt(d.pr) + '</td><td>' + nfmt(d.sn) + '</td><td>' + r0(d.wg) + '</td></tr></table>'
-        : '<div class="note">Per questo giorno arrivano solo dati parziali dai modelli.</div>') +
-      '</div></div>';
-  });
-  return html;
-}
-async function nearestArpa(loc){
-  const j = await getJson('https://utility.arpa.piemonte.it/api_realtime/pie_anag');
-  if (!Array.isArray(j) || !j.length) return '';
-  let best = null, bd = 1e9;
-  j.forEach(st => { if (st.lat != null && st.lng != null){ const d = haversine(loc.lat, loc.lon, st.lat, st.lng); if (d < bd){ bd = d; best = st; } } });
-  if (!best || bd > 30) return '<div class="card"><div class="note" style="padding:0">Nessuna stazione Arpa Piemonte nel raggio di 30 km.</div></div>';
-  const id = (best.codice_istat_comune || '') + String(best.progr_punto_com || '').padStart(3, '0');
-  let vals = '';
-  try{
-    const f = await getJson('https://utility.arpa.piemonte.it/api_realtime/data_pie?station_code=' + best.station_code + '&page_size=200');
-    const rows = (f && f.data || []).slice().sort((a,b) => new Date(a.date) - new Date(b.date));
-    const last = k => { for (let i = rows.length-1; i >= 0; i--) if (rows[i][k] != null) return rows[i][k]; return null; };
-    const t = last('air_temperature'), w = last('wind'), g = last('gust_of_wind'), sn = last('snow_height'), hu = last('humidity');
-    vals = kv('Temperatura', t != null ? (Math.round(t*10)/10).toString().replace('.', ',') + '°' : null) +
-      kv('Vento', w != null ? Math.round(w) + ' km/h' + (g != null ? ' (raffica ' + Math.round(g) + ')' : '') : null) +
-      kv('Neve al suolo', sn != null && sn >= 0 ? sn + ' cm' : null) +
-      kv('Umidità', hu != null ? hu + '%' : null);
-  }catch(e){}
-  return '<h2>Stazione Arpa più vicina</h2><div class="card">' +
-    '<b style="display:flex;justify-content:space-between;margin-bottom:4px">' + esc(best.name) + '<span style="color:var(--mut);font-weight:400">' + Math.round(bd) + ' km · ' + r0(best.quote) + ' m</span></b>' +
-    (vals || '<div class="note" style="padding:0">Dati non disponibili ora.</div>') +
-    '<div class="links"><a href="https://www.arpa.piemonte.it/rischi_naturali/snippets_arpa_graphs/dettaglio_stazione/?id=' + id + '&param=termo" target="_blank" rel="noopener">📈 Grafici Arpa della stazione →</a></div></div>';
-}
-// ---------- Stazioni sciistiche: neve fresca prevista (Piemonte e Valle d'Aosta) ----------
-const RESORTS = [
-  {nome:'Limone · Riserva Bianca', reg:'Piemonte', lat:44.1706, lon:7.5640, alt:1400, url:'https://riservabianca.it/info'},
-  {nome:'Prato Nevoso',            reg:'Piemonte', lat:44.2460, lon:7.7700, alt:1500, url:'https://www.pratonevoso.com'},
-  {nome:'Artesina',                reg:'Piemonte', lat:44.2600, lon:7.7400, alt:1550, url:'https://www.mondole.it'},
-  {nome:'Mondolè · Frabosa',       reg:'Piemonte', lat:44.2850, lon:7.7800, alt:1500, url:'https://www.mondole.it'},
-  {nome:'Bardonecchia',            reg:'Piemonte', lat:45.0780, lon:6.7000, alt:1600, url:'https://www.bardonecchiaski.com'},
-  {nome:'Sestriere · Vialattea',   reg:'Piemonte', lat:44.9570, lon:6.8780, alt:2035, url:'https://www.vialattea.it'},
-  {nome:"Sauze d'Oulx",            reg:'Piemonte', lat:45.0300, lon:6.8600, alt:1550, url:'https://www.vialattea.it'},
-  {nome:'Sansicario',              reg:'Piemonte', lat:44.9600, lon:6.8000, alt:1700, url:'https://www.vialattea.it'},
-  {nome:'Pragelato',               reg:'Piemonte', lat:44.9400, lon:6.9400, alt:1600, url:'https://www.vialattea.it'},
-  {nome:'Alagna · Monterosa',      reg:'Piemonte', lat:45.8600, lon:7.9400, alt:1900, url:'https://www.monterosa-ski.com'},
-  {nome:'Bielmonte · Oropa',       reg:'Piemonte', lat:45.6500, lon:8.1000, alt:1500, url:'https://www.bielmonte.it'},
-  {nome:'Prali',                   reg:'Piemonte', lat:44.8900, lon:7.0500, alt:1550, url:'https://www.seggiovieprali.it'},
-  {nome:'Courmayeur',              reg:"Valle d'Aosta", lat:45.8000, lon:6.9500, alt:1700, url:'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_D.pdf'},
-  {nome:'La Thuile',               reg:"Valle d'Aosta", lat:45.6800, lon:6.9500, alt:1800, url:'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_D.pdf'},
-  {nome:'Cervinia · Breuil',       reg:"Valle d'Aosta", lat:45.9340, lon:7.6300, alt:2050, url:'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_D.pdf'},
-  {nome:'Monterosa · Champoluc',   reg:"Valle d'Aosta", lat:45.8300, lon:7.7300, alt:1800, url:'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_B.pdf'},
-  {nome:'Pila',                    reg:"Valle d'Aosta", lat:45.7200, lon:7.3100, alt:1800, url:'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_A.pdf'},
-  {nome:'Cogne',                   reg:"Valle d'Aosta", lat:45.6100, lon:7.3600, alt:1600, url:'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_C.pdf'}
-];
-async function fetchResorts(){
-  const VS = ['temperature_2m','relative_humidity_2m','precipitation','snowfall'];   // leggero: bastano per neve/tipo
-  const p = new URLSearchParams({
-    latitude: RESORTS.map(l=>l.lat).join(','), longitude: RESORTS.map(l=>l.lon).join(','), elevation: RESORTS.map(l=>l.alt).join(','),
-    hourly: VS.join(','), models: MODELS.map(m=>m.id).join(','), timezone:'Europe/Rome', forecast_days:'7', wind_speed_unit:'kmh'
-  });
-  let r = await fetchT('https://api.open-meteo.com/v1/forecast?' + p.toString(), 20000);
-  if (!r.ok) throw new Error('meteo ' + r.status);
-  let j = await r.json(); if (j && j.error) throw new Error(j.reason); if (!Array.isArray(j)) j = [j];
-  const ok = [];
-  MODELS.forEach(m => {
-    const ld = j.map(x => { const h = x.hourly || {}, o = {time: h.time || []}; VS.forEach(v => { o[v] = (h[v + '_' + m.id] ?? h[v]) ?? null; }); return o; });
-    if (ld.length === RESORTS.length && ld[0].time.length && ld[0].temperature_2m && ld[0].temperature_2m.some(v => v != null)) ok.push({id: m.id, locs: ld});
-  });
-  return ok;
-}
-// neve al suolo MISURATA (Arpa Piemonte): pie_neve dà l'altezza neve di tutte le stazioni in un colpo, pie_anag le coordinate
-let neveSuoloCache = null;
-function kmDist(a1,o1,a2,o2){ const R=6371, r=Math.PI/180, dLat=(a2-a1)*r, dLon=(o2-o1)*r; const x=Math.sin(dLat/2)**2 + Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dLon/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
-async function loadNeveSuolo(){
-  if (neveSuoloCache) return neveSuoloCache;
-  const out = [];
-  // --- Piemonte: Arpa (pie_neve altezze + pie_anag coordinate) ---
-  try{
-    const [nj, aj] = await Promise.all([getJson('https://utility.arpa.piemonte.it/api_realtime/pie_neve'), getJson('https://utility.arpa.piemonte.it/api_realtime/pie_anag')]);
-    if (Array.isArray(nj) && Array.isArray(aj)){
-      const coord = {}; aj.forEach(s => { if (s.lat != null && s.lng != null) coord[s.station_code] = {lat:+s.lat, lon:+s.lng, q:+s.quote, n:s.name}; });
-      const last = {}; nj.forEach(x => { if (x.validated_snow_height == null) return; const c = x.station_code; if (!last[c] || x.date > last[c].date) last[c] = {date:x.date, sn:+x.validated_snow_height}; });
-      Object.keys(last).forEach(c => { const g = coord[c]; if (g) out.push({reg:'Piemonte', lat:g.lat, lon:g.lon, q:g.q, nome:g.n, sn:last[c].sn}); });
-    }
-  }catch(e){}
-  // --- Valle d'Aosta: neve-vda.json (aggiornato 2 volte/giorno da GitHub Action che legge i bollettini nivometri VdA) ---
-  try{
-    const vj = await getJson('neve-vda.json?t=' + Math.floor(Date.now()/3.6e6));
-    if (vj && Array.isArray(vj.stazioni)) vj.stazioni.forEach(s => { if (s.lat != null && s.lon != null && s.neve != null) out.push({reg:"Valle d'Aosta", lat:+s.lat, lon:+s.lon, q:s.quota, nome:s.nome, sn:+s.neve}); });
-  }catch(e){}
-  neveSuoloCache = out; return out;
-}
-let stazCache = null;
-async function showStazioni(){
-  const V = $('vStaz');
-  if (!V.innerHTML) V.innerHTML = '<div class="note" style="padding:20px 16px">Calcolo la neve prevista per le stazioni…</div>';
-  let models = stazCache;
-  if (!models){ try{ models = await fetchResorts(); stazCache = models; }catch(e){ models = []; } }
-  if (!models.length){ V.innerHTML = '<div class="empty">Impossibile scaricare le previsioni delle stazioni.<br>Riprova tra poco.</div>'; return; }
-  const neve = await loadNeveSuolo();   // neve al suolo misurata (solo Piemonte)
-  const rows = RESORTS.map((s,i) => {
-    const {D} = build(models, i, 0);
-    const sn7 = D.reduce((a,d) => a + (d.sn||0), 0), sn3 = D.slice(0,3).reduce((a,d) => a + (d.sn||0), 0);
-    let peak = null, pi = 0; D.forEach((d,k) => { if ((d.sn||0) >= 0.5 && (!peak || d.sn > peak.sn)){ peak = d; pi = k; } });
-    let suolo = null;
-    if (neve.length){ let best = null, bd = 1e9; neve.forEach(st => { if (st.reg !== s.reg) return; const d = kmDist(s.lat, s.lon, st.lat, st.lon); if (d < bd){ bd = d; best = st; } }); if (best && bd <= 25) suolo = {cm: best.sn, km: bd, q: best.q, nome: best.nome}; }
-    return {s, sn7, sn3, peak, pi, suolo};
-  }).sort((a,b) => b.sn7 - a.sn7);
-  V.innerHTML = '<h2>Neve stazioni · Piemonte e Valle d\'Aosta</h2>' + rows.map(r => {
-    const col = r.sn7 >= 30 ? '#7cc4ff' : r.sn7 >= 5 ? '#cfe3f7' : 'var(--mut)';
-    return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">' +
-      '<div style="min-width:0"><b>' + esc(r.s.nome) + '</b><div class="note" style="padding:2px 0 0">' + esc(r.s.reg) + ' · ' + r.s.alt + ' m</div></div>' +
-      '<div style="text-align:right;white-space:nowrap"><b style="color:' + col + ';font-size:20px">' + nfmt(r.sn7) + ' cm</b><div class="note" style="padding:0">prevista 7 gg</div></div></div>' +
-      (r.suolo != null ? '<div class="note" style="padding:6px 0 0">🏔️ <b style="color:var(--txt)">Neve al suolo: ' + r.suolo.cm + ' cm</b> · staz. ' + esc(r.suolo.nome) + ' a ' + Math.round(r.suolo.km) + ' km (' + r0(r.suolo.q) + ' m)</div>' : '') +
-      (r.sn3 >= 0.5 ? '<div class="note" style="padding:4px 0 0">❄️ Neve prevista prossimi 3 giorni: ' + nfmt(r.sn3) + ' cm' + (r.peak ? ' · max ' + dayName(r.peak.d, r.pi) + ' ' + dayNum(r.peak.d) : '') + '</div>' : '<div class="note" style="padding:4px 0 0">Nessuna neve prevista nei prossimi giorni</div>') +
-      '<div class="links"><a href="' + r.s.url + '" target="_blank" rel="noopener">' + (r.s.reg === "Valle d'Aosta" ? 'Bollettino nivometri VdA (PDF)' : 'Sito / bollettino ' + esc(r.s.nome.split(' · ')[0])) + ' →</a></div></div>';
-  }).join('') +
-  '<div class="note" style="padding:10px 16px 20px">🏔️ <b>Neve al suolo</b> = dato misurato dalla stazione più vicina: <b>Piemonte</b> da Arpa, <b>Valle d\'Aosta</b> dai bollettini nivometri del Centro Funzionale VdA (aggiornati 2 volte al giorno). Il link apre il bollettino completo con i grafici. ❄️ <b>Neve prevista</b> = dai modelli meteo.</div>';
-}
-let searchSel = null;
-function showSearch(){
-  const V = $('vSearch');
-  if (!V.innerHTML){
-    V.innerHTML = '<div class="sbox"><input id="sinp" placeholder="Cerca una località…" autocapitalize="words" enterkeyhint="search"><button id="sbtn">Cerca</button></div><div id="sout"></div>';
-  }
-}
-async function runSearch(q){
-  if (!q || !q.trim()) return;
-  const out = $('sout'); out.innerHTML = '<div class="note" style="padding:16px">Cerco…</div>';
-  const list = await geocode(q.trim());
-  if (!list.length){ out.innerHTML = '<div class="note" style="padding:16px">Nessuna località trovata. Prova con un altro nome.</div>'; return; }
-  if (list.length === 1){ pickPlace(list[0]); return; }
-  out.innerHTML = '<div class="sres card" style="padding:0">' + list.map((l,i) =>
-    '<a href="#" data-i="' + i + '">' + esc(l.nome) + ' <span>' + esc(l.extra) + ' · ' + l.alt + ' m</span></a>').join('') + '</div>';
-  out._list = list;
-}
-async function pickPlace(loc){
-  searchSel = loc; LS.set('ml.search', loc);
-  const out = $('sout');
-  out.innerHTML = '<div class="note" style="padding:16px">Scarico le previsioni per ' + esc(loc.nome) + '…</div>';
-  const models = await searchForecast(loc);
-  if (!models){ out.innerHTML = '<div class="note" style="padding:16px">Non riesco a scaricare le previsioni ora. Riprova.</div>'; return; }
-  out.innerHTML = fcHtml(models, loc) + '<div id="sarpa"><div class="note" style="padding:8px 16px">Cerco la stazione Arpa più vicina…</div></div>';
-  try{ $('sarpa').innerHTML = await nearestArpa(loc); }catch(e){ $('sarpa').innerHTML = ''; }
-}
-document.addEventListener('click', e => {
-  if (e.target.id === 'sbtn'){ runSearch($('sinp').value); return; }
-  const a = e.target.closest('.sres a'); if (a){ e.preventDefault(); const l = $('sout')._list; if (l) pickPlace(l[+a.dataset.i]); }
-});
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'sinp'){ runSearch(e.target.value); } });
-$('vSearch').addEventListener('click', e => { const dh = e.target.closest('.dh'); if (dh) dh.parentElement.classList.toggle('open'); });
-
-
-// ---------- Pericolo valanghe (AINEVA Piemonte, standard europeo EAWS) ----------
-const NEVE_REG = 'IT-21-CN-04';            // Alpi Marittime Orientali = zona di Limone
-const NEVE_REG_ALT = ['IT-21-CN-05','IT-21-CN-02'];  // riserva: Alpi Liguri / Marittime Occidentali (zone confinanti)
-const NEVE_LIV = {low:[1,'Debole','#c6e86b'], moderate:[2,'Moderato','#ffe800'], considerable:[3,'Marcato','#ff9b00'], high:[4,'Forte','#ff2a2a'], very_high:[5,'Molto forte','#9b0000']};
-let val = LS.get('ml.val', null);
-async function loadValanghe(){
-  const n = new Date(), p = x => String(x).padStart(2,'0'), ds = n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());
-  let j = null;
-  const u = 'https://static.avalanche.report/eaws_bulletins/'+ds+'/'+ds+'-IT-21.json';
-  try{ const r = await fetchT(u, 10000); if (r.ok) j = await r.json(); }catch(e){}
-  if (!j){ const t = await viaProxies(u, 2); try{ j = t ? JSON.parse(t) : null; }catch(e){} }  // riserva: via inoltro
-  if (j){
-    const has = (x, reg) => (x.regions||[]).some(g => g.regionID === reg);
-    // prima la zona di Limone (CN-04); se quel giorno non è presente, prova le zone confinanti
-    let b = (j.bulletins||[]).find(x => has(x, NEVE_REG)), reg = NEVE_REG;
-    if (!b) for (const alt of NEVE_REG_ALT){ b = (j.bulletins||[]).find(x => has(x, alt)); if (b){ reg = alt; break; } }
-    // ultima riserva: qualunque zona che si chiami "Marittime"
-    if (!b){ b = (j.bulletins||[]).find(x => (x.regions||[]).some(g => /maritt/i.test(g.name||''))); reg = null; }
-    if (b){
-      const zona = (reg ? (b.regions.find(g => g.regionID === reg)||{}).name : (b.regions.find(g => /maritt/i.test(g.name||''))||{}).name) || 'Alpi Marittime';
-      const ratings = (b.dangerRatings||[]).map(dr => {
-        const liv = NEVE_LIV[dr.mainValue]; if (!liv) return null;
-        let banda = ''; if (dr.elevation){ if (dr.elevation.lowerBound) banda = 'sopra ' + dr.elevation.lowerBound + ' m'; else if (dr.elevation.upperBound) banda = 'sotto ' + dr.elevation.upperBound + ' m'; }
-        return {n: liv[0], lab: liv[1], col: liv[2], banda};
-      }).filter(Boolean);
-      if (ratings.length){ val = {ts: Date.now(), zona, ratings, giorno: ds}; LS.set('ml.val', val); }
-    }
-  }
-  if (val && val.giorno !== ds) val = null;   // il bollettino di oggi non c'è: fuori stagione valanghe
-  renderValanghe();
-}
-function renderValanghe(){
-  const el = $('valanghe'); if (!el) return;
-  if (!val){
-    const m = new Date().getMonth() + 1;   // in stagione (nov–mag) mostro un segnaposto in attesa del bollettino
-    el.innerHTML = (m >= 11 || m <= 5)
-      ? '<a class="allerta" style="border-color:#3a4a5a;opacity:.8" href="https://bollettini.aineva.it/bulletin/latest?region=IT-21" target="_blank" rel="noopener">' +
-        '<div class="al-h">Pericolo valanghe · Alpi Marittime</div>' +
-        '<div class="al-s">In attesa del primo bollettino AINEVA della stagione · tocca per verificare →</div></a>'
-      : '';
-    return;
-  }
-  const top = val.ratings.slice().sort((a,b) => b.n - a.n)[0];
-  const righe = val.ratings.map(r => '<div class="al-d"><span class="al-dot" style="background:' + r.col + '"></span><b>' + r.n + ' · ' + r.lab + '</b>' + (r.banda ? ' <span style="color:var(--mut)">(' + r.banda + ')</span>' : '') + '</div>').join('');
-  el.innerHTML = '<a class="allerta" style="border-color:' + top.col + '" href="https://bollettini.aineva.it/bulletin/latest?region=IT-21" target="_blank" rel="noopener">' +
-    '<div class="al-h">Pericolo valanghe · ' + esc(val.zona) + '</div>' + righe +
-    '<div class="al-s">Bollettino AINEVA Piemonte · tocca per aprirlo →</div></a>';
-}
-
-// ---------- Rischio incendi (indice FWI canadese, stesso standard EFFIS, calcolato dai dati Open-Meteo) ----------
-function fwiInfo(v){
-  if (v == null) return null;
-  if (v < 5.2)  return ['Molto basso', '#7cc47c'];
-  if (v < 11.2) return ['Basso', '#c9df5a'];
-  if (v < 21.3) return ['Moderato', '#ffd34e'];
-  if (v < 38)   return ['Alto', '#ff8c1a'];
-  if (v < 50)   return ['Molto alto', '#ff3b3b'];
-  return ['Estremo', '#9b1b9b'];
-}
-function fwiCalc(days){
-  let ffmc = 85, dmc = 6, dc = 15;
-  const Le = [6.5,7.5,9,12.8,13.9,13.9,12.4,10.9,9.4,8,7,6], Lf = [-1.6,-1.6,-1.6,0.9,3.8,5.8,6.4,5,2.4,0.4,-1.6,-1.6];
-  const out = [];
-  for (const d of days){
-    let T = d.temp, H = Math.min(100, d.rh), W = d.wind, R = d.rain, mo = d.month;
-    let mo0 = 147.2*(101-ffmc)/(59.5+ffmc);
-    if (R > 0.5){ const rf = R-0.5; let mr = mo0 + 42.5*rf*Math.exp(-100/(251-mo0))*(1-Math.exp(-6.93/rf)); if (mo0 > 150) mr += 0.0015*Math.pow(mo0-150,2)*Math.sqrt(rf); if (mr > 250) mr = 250; mo0 = mr; }
-    const Ed = 0.942*Math.pow(H,0.679) + 11*Math.exp((H-100)/10) + 0.18*(21.1-T)*(1-Math.exp(-0.115*H));
-    let m;
-    if (mo0 > Ed){ const ko = 0.424*(1-Math.pow(H/100,1.7)) + 0.0694*Math.sqrt(W)*(1-Math.pow(H/100,8)); m = Ed + (mo0-Ed)*Math.pow(10, -ko*0.581*Math.exp(0.0365*T)); }
-    else { const Ew = 0.618*Math.pow(H,0.753) + 10*Math.exp((H-100)/10) + 0.18*(21.1-T)*(1-Math.exp(-0.115*H)); if (mo0 < Ew){ const kl = 0.424*(1-Math.pow((100-H)/100,1.7)) + 0.0694*Math.sqrt(W)*(1-Math.pow((100-H)/100,8)); m = Ew - (Ew-mo0)*Math.pow(10, -kl*0.581*Math.exp(0.0365*T)); } else m = mo0; }
-    ffmc = 59.5*(250-m)/(147.2+m); if (ffmc > 101) ffmc = 101; if (ffmc < 0) ffmc = 0;
-    if (R > 1.5){ const re = 0.92*R-1.27, mod = 20+Math.exp(5.6348-dmc/43.43); let b; if (dmc <= 33) b = 100/(0.5+0.3*dmc); else if (dmc <= 65) b = 14-1.3*Math.log(dmc); else b = 6.2*Math.log(dmc)-17.2; const mr = mod + 1000*re/(48.77+b*re), d2 = 244.72-43.43*Math.log(mr-20); dmc = d2 < 0 ? 0 : d2; }
-    dmc += 100*(1.894*(T > -1.1 ? T+1.1 : 0)*(100-H)*Le[mo-1]*1e-6); if (dmc < 0) dmc = 0;
-    if (R > 2.8){ const rd = 0.83*R-1.27, Qo = 800*Math.exp(-dc/400), Qr = Qo+3.937*rd, dr = 400*Math.log(800/Qr); dc = dr < 0 ? 0 : dr; }
-    let V = 0.36*(T > -2.8 ? T+2.8 : 0) + Lf[mo-1]; if (V < 0) V = 0; dc += 0.5*V; if (dc < 0) dc = 0;
-    const mm = 147.2*(101-ffmc)/(59.5+ffmc), isi = 0.208*Math.exp(0.05039*W)*91.9*Math.exp(-0.1386*mm)*(1+Math.pow(mm,5.31)/4.93e7);
-    let bui; if (dmc <= 0.4*dc) bui = (dmc+0.4*dc) > 0 ? 0.8*dmc*dc/(dmc+0.4*dc) : 0; else bui = dmc-(1-0.8*dc/(dmc+0.4*dc))*(0.92+Math.pow(0.0114*dmc,1.7)); if (bui < 0) bui = 0;
-    const fD = bui <= 80 ? 0.626*Math.pow(bui,0.809)+2 : 1000/(25+108.64*Math.exp(-0.023*bui)), B = 0.1*isi*fD, fwi = B > 1 ? Math.exp(2.72*Math.pow(0.434*Math.log(B),0.647)) : B;
-    out.push(fwi);
-  }
-  return out;
-}
-let inc = LS.get('ml.inc', null);
-async function loadIncendi(){
-  const n = new Date(), mo = n.getMonth()+1, p = x => String(x).padStart(2,'0'), today = n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());
-  if (mo < 5 || mo > 10){ inc = null; renderIncendi(); return; }   // riquadro incendi solo in stagione (mag–ott)
-  const L = locs[0] || {lat: 44.2016, lon: 7.5764};
-  try{
-    const r = await fetchT('https://api.open-meteo.com/v1/forecast?latitude=' + L.lat + '&longitude=' + L.lon + '&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m&daily=precipitation_sum&timezone=Europe%2FRome&past_days=21&forecast_days=2&wind_speed_unit=kmh', 12000);
-    const j = await r.json();
-    const noon = {}; (j.hourly.time||[]).forEach((t,i) => { if (t.slice(11) === '12:00') noon[t.slice(0,10)] = {temp: j.hourly.temperature_2m[i], rh: j.hourly.relative_humidity_2m[i], wind: j.hourly.wind_speed_10m[i]}; });
-    const days = []; (j.daily.time||[]).forEach((d,i) => { const v = noon[d]; if (v && v.temp != null) days.push({temp: v.temp, rh: v.rh, wind: v.wind, rain: j.daily.precipitation_sum[i] || 0, month: +d.slice(5,7), date: d}); });
-    if (days.length){ const series = fwiCalc(days); let ti = days.findIndex(x => x.date === today); if (ti < 0) ti = days.length-1; inc = {ts: Date.now(), fwi: Math.round(series[ti]*10)/10, giorno: today}; LS.set('ml.inc', inc); }
-  }catch(e){}
-  renderIncendi();
-}
-function renderIncendi(){
-  const el = $('incendi'); if (!el) return;
-  if (!inc || inc.fwi == null){ el.innerHTML = ''; return; }
-  const f = fwiInfo(inc.fwi); if (!f){ el.innerHTML = ''; return; }
-  el.innerHTML = '<a class="allerta" style="border-color:' + f[1] + '" href="https://www.arpa.piemonte.it/bollettini" target="_blank" rel="noopener">' +
-    '<div class="al-h">Rischio incendi boschivi</div>' +
-    '<div class="al-d"><span class="al-dot" style="background:' + f[1] + '"></span><b>' + f[0] + '</b> <span style="color:var(--mut)">· indice FWI ' + nfmt(inc.fwi) + '</span></div>' +
-    '<div class="al-s">Stima con l\'indice europeo FWI · in caso di divieti, bollettino Arpa →</div></a>';
-}
-
-// ---------- impostazioni ----------
-function openSettings(){
-  const d = $('dlg');
-  d.innerHTML = '<h3>Località</h3><p>Per correggere una località puoi andarci e toccare «Usa la mia posizione», oppure copiare le coordinate da Google Maps. La quota serve a correggere temperatura e neve.</p>' +
-    locs.map((l,i) => '<fieldset><legend>' + (i+1) + '</legend><div class="row">' +
-      '<div><label>Nome</label><input id="n' + i + '" value="' + esc(l.nome) + '"></div>' +
-      '<div><label>Latitudine</label><input id="la' + i + '" inputmode="decimal" value="' + l.lat + '"></div>' +
-      '<div><label>Longitudine</label><input id="lo' + i + '" inputmode="decimal" value="' + l.lon + '"></div>' +
-      '<div><label>Quota m</label><input id="al' + i + '" inputmode="numeric" value="' + l.alt + '"></div></div>' +
-      '<button class="btn sec sm" data-geo="' + i + '">📍 Usa la mia posizione</button></fieldset>').join('') +
-    '<fieldset><legend>Dati in diretta</legend><label>Indirizzo del tuo inoltro Cloudflare (es. https://meteo-limone.tuonome.workers.dev)</label>' +
-      '<input id="px" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev" value="' + esc(LS.get('ml.proxy','') || DEF_PROXY) + '"></fieldset>' +
-    '<fieldset><legend>Cannone da neve</legend><label>Modello Demaclenko per la stima della resa dal bulbo umido</label>' +
-      '<select id="cann" style="width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 6px;font-size:15px">' +
-      CANNONI.map(c => '<option value="' + c.id + '"' + (c.id === LS.get('ml.cannone','220') ? ' selected' : '') + '>' + c.n + ' · max ' + c.max + ' m³/h</option>').join('') +
-      '</select></fieldset>' +
-    '<div class="acts"><button class="btn sec" id="dDef">Ripristina</button><span><button class="btn sec" id="dNo">Annulla</button> <button class="btn" id="dOk">Salva</button></span></div>';
-  d.showModal();
-}
-$('dlg').addEventListener('click', e => {
-  const g = e.target.closest('[data-geo]');
-  if (g){
-    const i = g.dataset.geo; g.textContent = '📍 Cerco…';
-    if (!navigator.geolocation){ g.textContent = 'GPS non disponibile'; return; }
-    navigator.geolocation.getCurrentPosition(p => {
-      $('la'+i).value = p.coords.latitude.toFixed(4); $('lo'+i).value = p.coords.longitude.toFixed(4);
-      if (p.coords.altitude != null) $('al'+i).value = Math.round(p.coords.altitude);
-      g.textContent = '📍 Posizione inserita';
-    }, () => { g.textContent = 'Posizione non disponibile'; }, {enableHighAccuracy: true, timeout: 15000});
-    return;
-  }
-  if (e.target.id === 'dNo') $('dlg').close();
-  if (e.target.id === 'dDef'){ locs = JSON.parse(JSON.stringify(DEF_LOCS)); LS.set('ml.locs', locs); $('dlg').close(); load(); }
-  if (e.target.id === 'dOk'){
-    const num = v => parseFloat(String(v).replace(',', '.'));
-    const nl = locs.map((l,i) => ({nome: $('n'+i).value.trim() || l.nome, lat: num($('la'+i).value), lon: num($('lo'+i).value), alt: num($('al'+i).value)}));
-    if (nl.some(l => !Number.isFinite(l.lat) || !Number.isFinite(l.lon) || !Number.isFinite(l.alt) || Math.abs(l.lat) > 90 || Math.abs(l.lon) > 180)){ alert('Controlla i numeri: latitudine, longitudine e quota devono essere numeri validi.'); return; }
-    LS.set('ml.proxy', $('px').value.trim());
-    if ($('cann')) LS.set('ml.cannone', $('cann').value);
-    locs = nl; LS.set('ml.locs', locs); $('dlg').close();
-    if (liveOn) showLive(); else load();
-  }
-});
-
-// ---------- in diretta: webcam e dati Riserva Bianca ----------
-const CAMS = [
-  {id:'niculin',                    n:'Pancani · Capanna Niculin'},
-  {id:'cabanaira',                  n:'Cabanaira'},
-  {id:'cabinovia-monte-vs-alpetta', n:'Cabinovia Monte → Alpetta'},
-  {id:'monte-tenda',                n:'Monte Tenda'},
-  {id:'maneggio',                   n:'Maneggio'}
-];
-const pad = x => String(x).padStart(2,'0');
-function camUrl(id, back){ // le immagini hanno l'ora nel nome: provo l'ora attuale e poi quelle prima
-  const d = new Date(Date.now() - back*3600e3);
-  return 'https://riservabianca.it/img/webcam/' + id + '_0_big_' + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + '_' + pad(d.getHours()) + '00.jpg';
-}
-function camStamps(h){ // dalla pagina /info: ultimo scatto di ogni webcam, es. monte-tenda_0_big_20261115_1416.jpg
-  const o = {}, re = /img\/webcam\/([a-z0-9-]+)_0_big_(\d{8}_\d{4})\.jpg/gi; let x;
-  while ((x = re.exec(h))) o[x[1]] = x[2];
-  return o;
-}
-function camSrc(id){
-  const st = rb && rb.cams && rb.cams[id];
-  return st ? 'https://riservabianca.it/img/webcam/' + id + '_0_big_' + st + '.jpg' : camUrl(id, 0);
-}
-function camErr(img){
-  const b = +(img.dataset.b || 0) + 1;
-  if (b > 8){ img.outerHTML = '<div class="note">Immagine non disponibile in questo momento.</div>'; return; }
-  img.dataset.b = b; img.src = camUrl(img.dataset.id, b);
-}
-function camOk(img){
-  const m = img.src.match(/_(\d{8})_(\d{2})(\d{2})\.jpg/);
-  const s = img.closest('.cam').querySelector('b span'); if (s && m) s.textContent = 'ore ' + m[2] + ':' + m[3];
-}
-// I siti Arpa e Riserva Bianca non si lasciano leggere direttamente da un'altra app:
-// passo da un inoltro. Prima il proprio (Cloudflare Worker, impostato in ⚙︎), poi alcuni pubblici.
-const DEF_PROXY = 'https://meteo-limone.hz9yjdywdp.workers.dev';
-function proxies(){
-  const own = (LS.get('ml.proxy', '') || DEF_PROXY).trim().replace(/\/+$/, '');
-  const list = [];
-  if (own) list.push({f: u => own + '/?url=' + encodeURIComponent(u)});
-  list.push({f: u => 'https://api.allorigins.win/get?url=' + encodeURIComponent(u), wrap: true});
-  list.push({f: u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u)});
-  list.push({f: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u)});
-  return list;
-}
-async function fetchT(u, ms){
-  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 10000);
-  try{ return await fetch(u, {signal: c.signal}); } finally { clearTimeout(t); }
-}
-async function viaProxies(u, minLen){
-  for (const p of proxies()){
-    try{
-      const r = await fetchT(p.f(u));
-      if (!r.ok) continue;
-      let t = await r.text();
-      if (p.wrap){ const j = JSON.parse(t); t = j && j.contents; }
-      if (t && t.length >= (minLen || 1)) return t;
-    }catch(e){}
-  }
+/* ---------- GIRO PROPOSTO (anelli automatici) ---------- */
+function redrawArrows(){if(route.length>1){const keep=elev;redrawRoute();elev=keep}}
+const DIRS=['nord','nord-est','est','sud-est','sud','sud-ovest','ovest','nord-ovest'];
+let prop={km:store.get('mtb.propKm',20),maxG:store.get('mtb.propG',2),pref:store.get('mtb.propPref','trail'),from:'center',res:null,busy:false};
+const propLayer=L.layerGroup().addTo(map);
+function offsetPt(p,d,th){return [p[0]+d*Math.cos(th)/111320,p[1]+d*Math.sin(th)/(111320*Math.cos(p[0]*Math.PI/180))]}
+function nearestAround(p,toward){
+  for(const f of [1,.85,.7,.55,.4]){const q=[toward[0]+(p[0]-toward[0])*f,toward[1]+(p[1]-toward[1])*f];const m=nearest(q[0],q[1],220);if(m)return m}
   return null;
 }
-const getHtml = u => viaProxies(u, 500);
-const toText = h => h.replace(/<img[^>]*?alt="([^"]*)"[^>]*>/gi,' $1 ').replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ')
-  .replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&deg;/g,'°').replace(/\^/g,'').replace(/\s+/g,' ');
-async function loadRB(){
-  const [home, info] = await Promise.all([getHtml('https://riservabianca.it/'), getHtml('https://riservabianca.it/info')]);
-  if (!home && !info) return null;
-  const a = home ? toText(home) : '', b = info ? toText(info) : '';
-  const m = (t, re) => { const x = t.match(re); return x ? x[1].trim() : null; };
-  return {
-    ts: Date.now(),
-    valle:  m(a, /Temperatura a valle\s*(-?\d+(?:[.,]\d+)?)\s*°/i),
-    quota:  m(a, /Temperatura in quota\s*(-?\d+(?:[.,]\d+)?)\s*°/i),
-    nmin:   m(b, /Neve:?\s*Min\s*(\d+)\s*cm/i),
-    nmax:   m(b, /Neve:?\s*Min\s*\d+\s*cm\s*Max\s*(\d+)\s*cm/i),
-    ultima: m(b, /Ultima\s+Nevicata\s*(\d{1,2}\/\d{1,2}\/\d{4})/i),
-    impianti: m(a, /Impianti aperti:?\s*(\d+\s*\/\s*\d+)/i) || m(b, /Impianti aperti:?\s*(\d+\s*\/\s*\d+)/i),
-    piste:  m(a, /Piste aperte:?\s*(\d+\s*\/\s*\d+)/i) || m(b, /Piste aperte:?\s*(\d+\s*\/\s*\d+)/i),
-    valico: m(b, /Valico\s+Tenda:?\s*(Aperto|Chiuso)/i),
-    agg:    m(b, /Agg\.?\s*(\d{1,2} \w{3} \d{4} \d{1,2}:\d{2})/i),
-    cams:   camStamps(info || '')
-  };
-}
-// Stazioni Arpa Piemonte (servizio ufficiale utility.arpa.piemonte.it/api_realtime, ultimi 3 giorni)
-const ARPA = [
-  {code:'S4613', n:'Limone Pancani',     q:1885, id:'004110901'},
-  {code:'S2898', n:"Rocca dell'Abisso",  q:2740, id:'004084902'}
-];
-async function getJson(u){
-  // anti-cache sulle misure Arpa in tempo reale: forzo il dato appena pubblicato (bucket da 5 min)
-  if (u.indexOf('arpa.piemonte.it') >= 0) u += (u.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Math.floor(Date.now()/3e5);
-  try{ const r = await fetchT(u, 8000); if (r.ok) return await r.json(); }catch(e){}
-  const t = await viaProxies(u, 2);
-  try{ return t ? JSON.parse(t) : null; }catch(e){ return null; }
-}
-// ---- Meteo 3R: feed che usa l'app ufficiale di Arpa, aggiornato ogni 30 min (molto più fresco di api_realtime, ~3-4 h di ritardo) ----
-const M3R_BASE = 'https://staticm3r.arpa.piemonte.it/meteo3r_production/misure/';
-const m3rCache = {};
-function m3rNum(v){ return (typeof v === 'number' && isFinite(v)) ? v : null; }
-function m3rT(s){ return (typeof s === 'string' && s) ? Date.parse(s.replace(' ', 'T')) : NaN; }   // ora italiana "2026-11-30 19:30"
-async function m3rRaw(code){   // scarica e tiene in cache il file stazione Meteo3R (rete PIE)
-  const c = m3rCache[code];
-  if (c && Date.now() - c.ts < 5*60e3) return c.data;
-  const j = await getJson(M3R_BASE + 'misure_PIE_' + code + '.json');
-  const ok = j && j.DATI_STAT ? j : null;
-  if (ok) m3rCache[code] = {ts: Date.now(), data: ok};
-  return ok;
-}
-function m3rEntry(code, j){   // trasforma il file Meteo3R nello stesso formato di loadArpa
-  const S = j.DATI_STAT || {}, D = j.DATI || {};
-  let snow = m3rNum(S.HS_LAST), snowD = null;
-  const hs = D.HS, tm = D.DATA_ORA;
-  if (snow != null && Array.isArray(hs) && Array.isArray(tm) && S.HS_LAST_DATA){
-    const tLast = m3rT(S.HS_LAST_DATA); let best = null, bd = Infinity;
-    for (let i = 0; i < hs.length; i++){ if (hs[i] == null) continue; const t = m3rT(tm[i]); const d = Math.abs((tLast - 24*3600e3) - t); if (d < bd){ bd = d; best = hs[i]; } }
-    if (best != null && bd <= 2*3600e3) snowD = Math.max(0, snow) - Math.max(0, best);
+async function proposeLoops(start,km_,maxG,pref){
+  const tgt=km_*1000;const leg=tgt/3/1.3;
+  gOpt={maxG,roadK:pref==='trail'?3.5:1.3};
+  setStatus('Carico i sentieri della zona…',true);
+  const area=L.latLng(start[0],start[1]).toBounds(leg*2.4);
+  const keys=tilesIn(area);if(keys.length>60)throw new Error('giro troppo lungo per questa zona');
+  await loadTiles(keys);
+  const s0=nearest(start[0],start[1],220)||nearestAround(start,start);
+  if(!s0)throw new Error('nessun sentiero vicino al punto di partenza');
+  const S=[s0.lat,s0.lng];const cands=[];
+  setStatus('Cerco i giri…',true);await new Promise(r=>setTimeout(r,30));
+  for(let k=0;k<8;k++)for(const f of [1,.75]){
+    const th=k*Math.PI/4,d=leg*f;
+    const sa=nearestAround(offsetPt(S,d,th-Math.PI/6),S),sb=nearestAround(offsetPt(S,d,th+Math.PI/6),S);
+    if(!sa||!sb)continue;
+    const pen=new Set();let path=[S],rf=[],len=0,road=0,reused=0,ok=true;
+    for(const [a,b] of [[s0,sa],[sa,sb],[sb,s0]]){const r=shortest(a,b,pen);if(!r){ok=false;break}
+      path=path.concat(r.path.slice(1));rf=rf.concat(r.rf);len+=r.len;road+=r.road;reused+=r.reused;r.edges.forEach(e=>pen.add(e))}
+    if(!ok||len<300)continue;
+    const score=Math.abs(len-tgt)/tgt+(road/len)*(pref==='trail'?1.2:.4)+1.5*(reused/len);
+    cands.push({k,dir:DIRS[k],path,rf,len,road,reused,score});
+    await new Promise(r=>setTimeout(r,0));
   }
-  const when = (typeof S.T_LAST_DATA === 'string') ? S.T_LAST_DATA.replace(' ', 'T') : null;
-  return {code, when,
-    temp: m3rNum(S.T_LAST), tmin: m3rNum(S.T_MIN), tmax: m3rNum(S.T_MAX),
-    hum: m3rNum(S.RH_LAST),
-    wind: m3rNum(S.VV_LAST), wdir: m3rNum(S.DD_LAST), gust: m3rNum(S.VVR_LAST),
-    r1: m3rNum(S.P_1H_LAST), r24: m3rNum(S.P_24H_LAST),
-    snow: snow != null ? Math.max(0, snow) : null, snowD};
+  gOpt=PLAN_OPT;
+  cands.sort((a,b)=>a.score-b.score);
+  const out=[];for(const c of cands){if(out.some(o=>o.k===c.k||Math.abs(o.len-c.len)/c.len<.03&&Math.abs(o.k-c.k)%7<=1))continue;out.push(c);if(out.length===3)break}
+  if(!out.length)throw new Error('non trovo anelli con questi filtri: prova un’altra difficoltà o un’altra distanza');
+  setStatus('Calcolo i dislivelli…',true);
+  for(const c of out){try{const e=await elevOf(c.path);c.up=Math.round(e.up);chooseDirection(c,e)}catch(e){c.up=null}}
+  setStatus(`${out.length} giri trovati`);
+  return out;
 }
-async function loadArpa(){
-  const out = await Promise.all(ARPA.map(async s => {
-    // 1) Meteo 3R (fresco, ogni 30 min)
-    try{ const j = await m3rRaw(s.code); if (j) return m3rEntry(s.code, j); }catch(e){}
-    // 2) riserva: api_realtime (stesso dato ma con qualche ora di ritardo)
-    const j = await getJson('https://utility.arpa.piemonte.it/api_realtime/data_pie?station_code=' + s.code + '&page_size=500');
-    if (!j || !Array.isArray(j.data) || !j.data.length) return null;
-    const rows = j.data.slice().sort((a,b) => new Date(a.date) - new Date(b.date));
-    const last = k => { for (let i = rows.length-1; i >= 0; i--) if (rows[i][k] != null) return rows[i]; return null; };
-    const lt = last('air_temperature'), tEnd = lt ? new Date(lt.date) : new Date(rows[rows.length-1].date);
-    const day = rows.filter(r => r.air_temperature != null && tEnd - new Date(r.date) < 24*3600e3).map(r => r.air_temperature);
-    const sn = last('snow_height');
-    let sn24 = null;
-    if (sn){ const t0 = new Date(sn.date) - 24*3600e3; const old = rows.filter(r => r.snow_height != null && Math.abs(new Date(r.date) - t0) <= 2*3600e3); if (old.length) sn24 = old[0].snow_height; }
-    const v = (r, k) => r ? r[k] : null;
-    return {code: s.code,
-      when: (lt || rows[rows.length-1]).date,
-      temp: v(lt,'air_temperature'), tmin: day.length ? Math.min(...day) : null, tmax: day.length ? Math.max(...day) : null,
-      hum: v(last('humidity'),'humidity'),
-      wind: v(last('wind'),'wind'), wdir: v(last('wind_direction'),'wind_direction'), gust: v(last('gust_of_wind'),'gust_of_wind'),
-      r1: v(last('cum_rain_1h'),'cum_rain_1h'), r24: v(last('cum_rain_24h'),'cum_rain_24h'),
-      snow: sn ? Math.max(0, sn.snow_height) : null, snowD: sn && sn24 != null ? Math.max(0, sn.snow_height) - Math.max(0, sn24) : null};
-  }));
-  return out.some(Boolean) ? {ts: Date.now(), st: out} : null;
+/* senso di marcia: si sceglie quello in cui si SALE di più su strada e si SCENDE di più sul sentiero */
+function chooseDirection(c,e){
+  const cum=[0];for(let i=1;i<c.path.length;i++)cum.push(cum[i-1]+map.distance(c.path[i-1],c.path[i]));
+  const isRoad=d=>{let i=1;while(i<cum.length-1&&cum[i]<d)i++;return !!c.rf[i-1]};
+  let tUp=0,tDn=0;for(let i=1;i<e.e.length;i++){const dz=e.e[i]-e.e[i-1];if(isRoad((e.d[i]+e.d[i-1])/2))continue;if(dz>0)tUp+=dz;else tDn-=dz}
+  if(tUp>tDn){c.path=c.path.slice().reverse();c.rf=c.rf.slice().reverse();[tUp,tDn]=[tDn,tUp]}
+  c.tUp=Math.round(tUp);c.tDn=Math.round(tDn);
 }
-let arpa = LS.get('ml.arpa', null);
-function arpaCard(loading){
-  return ARPA.map((s,i) => {
-    const d = arpa && arpa.st[i];
-    let body;
-    if (d){
-      const t = new Date(d.when);
-      const n1 = x => x == null ? null : (Math.round(x*10)/10).toString().replace('.', ',');
-      body = kv('Temperatura', d.temp != null ? n1(d.temp) + '°' + (d.tmin != null ? '  (min ' + n1(d.tmin) + '° / max ' + n1(d.tmax) + '°)' : '') : null) +
-        kv('Vento', d.wind != null ? Math.round(d.wind) + ' km/h' + (d.wdir != null ? ' da ' + card(d.wdir) : '') : null) +
-        kv('Raffica', d.gust != null ? Math.round(d.gust) + ' km/h' : null) +
-        kv('Pioggia ultima ora', d.r1 != null ? nfmt(d.r1) + ' mm' : null) +
-        kv('Pioggia ultime 24 ore', d.r24 != null ? nfmt(d.r24) + ' mm' : null) +
-        kv('Neve al suolo', d.snow != null ? d.snow + ' cm' + (d.snowD ? '  (' + (d.snowD > 0 ? '+' : '') + d.snowD + ' in 24 h)' : '') : null) +
-        kv('Umidità', d.hum != null ? d.hum + '%' : null) +
-        kv('Bulbo umido', (d.temp != null && d.hum != null) ? n1(wetBulb(d.temp, d.hum)) + '°' : null) +
-        ((d.temp != null && d.hum != null) ? resaHtml(wetBulb(d.temp, d.hum)) : '') +
-        '<div class="note" style="padding:6px 0 0">Ultimo dato: ' + t.toLocaleDateString('it-IT',{day:'numeric',month:'short'}) + ' ore ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + (loading ? ' · aggiorno…' : '') + '</div>';
-    } else body = '<div class="note" style="padding:0">' + (loading ? 'Leggo i dati Arpa…' : 'Dati Arpa non raggiungibili in questo momento.') + '</div>';
-    return '<div class="card"><b style="display:flex;justify-content:space-between;margin-bottom:4px">' + s.n + '<span style="color:var(--mut);font-weight:400">' + s.q + ' m</span></b>' + body +
-      '<div class="links"><a href="https://www.arpa.piemonte.it/rischi_naturali/snippets_arpa_graphs/dettaglio_stazione/?id=' + s.id + '&param=nivo" target="_blank" rel="noopener">📈 Grafici Arpa della stazione →</a></div></div>';
-  }).join('');
+/* frecce del senso di marcia lungo una linea */
+function addArrows(pts,color,layer,every){
+  if(!pts||pts.length<2)return;let acc=0,next=every/2;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];const d=map.distance(a,b);
+    while(d>0&&acc+d>=next){const f=(next-acc)/d;const p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+      const ang=Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;
+      L.marker(p,{interactive:false,rotateWithView:true,icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:`<svg width="20" height="20" viewBox="0 0 20 20" style="transform:rotate(${ang.toFixed(0)}deg)"><path d="M10 2 L17 16 L10 12 L3 16 Z" fill="${color}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`})}).addTo(layer);
+      next+=every}
+    acc+=d}
+}
+const arrEvery=()=>Math.max(150,Math.min(1200,40075016*Math.cos(map.getCenter().lat*Math.PI/180)/2**(map.getZoom()+8)*140));
+const PCOL=['#7048e8','#0c8599','#e64980'];
+function propInfo(c){return `${km(c.len)}${c.up!=null?' · +'+c.up+' m':''} · ${Math.round((1-c.road/c.len)*100)}% sentiero`}
+function drawProposals(fit=true){propLayer.clearLayers();const sel=prop.sel;
+  (prop.res||[]).forEach((c,i)=>{if(sel!=null&&sel!==i)return;
+    const l=L.polyline(c.path,{color:PCOL[i],weight:sel===i?7:5,opacity:.9,dashArray:sel===i?null:'10 6'}).addTo(propLayer);
+    l.on('click',e=>{L.DomEvent.stop(e);selectProp(i)});
+    l.bindPopup(`<div class="pop"><h4 style="color:${PCOL[i]}">Anello verso ${esc(c.dir)}</h4><div>${propInfo(c)}</div><div class="acts"><button data-act="useprop" data-i="${i}">Scegli questo giro</button></div></div>`);
+    addArrows(c.path,PCOL[i],propLayer,Math.max(300,c.len/10))});
+  (prop.res||[]).slice(0,1).forEach(c=>L.circleMarker(c.path[0],{radius:8,color:'#fff',fillColor:'#2b9348',fillOpacity:1,weight:2}).addTo(propLayer));
+  if(fit&&prop.res&&prop.res.length){const bb=L.latLngBounds(prop.res.flatMap(c=>c.path));if(bb.isValid())map.fitBounds(bb,{padding:[30,30]})}
+}
+function selectProp(i){prop.sel=prop.sel===i?null:i;drawProposals(prop.sel==null);
+  if(prop.sel!=null){const bb=L.latLngBounds(prop.res[i].path);if(bb.isValid())map.fitBounds(bb,{padding:[30,30]})}
+  if(panel==='propose')renderPanel()}
+function profileSvg(){
+  if(!elev)return'';const W=360,H=110,p=4;const {e,d,min,max}=elev;const tot=d[d.length-1]||1;const rg=Math.max(20,max-min);
+  const pts=e.map((v,i)=>`${(p+(W-2*p)*d[i]/tot).toFixed(1)},${(H-18-(H-30)*(v-min)/rg).toFixed(1)}`).join(' ');
+  return `<svg id="prof" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="${p},${H-18} ${pts} ${W-p},${H-18}" fill="#e8590c" fill-opacity=".18"/><polyline points="${pts}" fill="none" stroke="#e8590c" stroke-width="2"/><text x="${p}" y="${H-4}" font-size="11" fill="#4d6b5c">${Math.round(min)} m</text><text x="${W-p}" y="${H-4}" font-size="11" fill="#4d6b5c" text-anchor="end">max ${Math.round(max)} m</text></svg>`;
 }
 
-// ---------- Centralina SimoMarco (simolimo.com, dati ThingSpeak) ----------
-const SIMO_URL = 'https://www.simolimo.com/meteo/centralinagraff.html';
-let simo = LS.get('ml.simo', null); if (simo && !simo.when) simo = null;
-function unita(n){ n = n.toLowerCase(); return /neve/.test(n) ? ' cm' : /umid/.test(n) && !/bulbo/.test(n) ? '%' : /temp|bulbo|rugiada|ir/.test(n) ? '°' : /press/.test(n) ? ' hPa' : /vento|wind/.test(n) ? ' km/h' : ''; }
-// canali ThingSpeak e formule copiate dalla pagina centralinagraff.html di simolimo.com
-const SIMO_CH1 = {id: 168825, key: 'IW8078MVZKG3HZ11'}, SIMO_CH2 = {id: 182826, key: 'V8OUHPMFQSBTUDLM'};
-function simoConv(f){
-  const n = k => (f[k] == null || f[k] === '') ? null : +f[k];
-  const o = {};
-  if (n('field1') != null) o.temp = Math.round(n('field1') / 100000) / 10;
-  if (n('field5') != null){
-    let u = n('field5') / 1000000;
-    if (u > 60) u = (u - 60) * 1.55 + 60;
-    if (u < 2) u = 100;
-    o.hum = Math.min(100, Math.round(u));
-    let lux = n('field5'); const t2 = Math.floor(lux / 100000); lux = -(Math.floor((lux - t2 * 100000) / 1000) - 33);
-    o.lux = lux;
-  }
-  if (n('field3') != null) o.ir = Math.round(n('field3') / 100000) / 10 + 0.4;
-  if (n('field4') != null){
-    let h = Math.round(n('field4') / 100000 * 10) / 10;
-    h = Math.max(0, Math.round((344.5 - h) * 10) / 10);
-    if (o.lux == null || (o.lux < 40 && h < 300)) o.snow = h;      // stesso filtro della pagina
-    if (o.lux == null || (o.lux < 350 && h < 200)) o.fresh = h < 0.5 ? 0 : h;
-  }
-  return o;
+/* ---------- NOTE ---------- */
+const ST={explore:['Da esplorare (mappe vecchie)','#1971c2'],ok:['Percorribile','#2b9348'],check:['Da verificare','#f59f00'],broken:['Franato / interrotto','#c92a2a'],nobike:['Vietato alle bici','#9c36b5']};
+let notes=store.get('mtb.notes',[]);const noteLayer=L.layerGroup().addTo(map);
+function drawNotes(){noteLayer.clearLayers();notes.forEach(n=>{L.circleMarker([n.lat,n.lng],{radius:9,color:'#fff',weight:2,fillColor:(ST[n.st]||ST.check)[1],fillOpacity:1}).on('click',e=>{L.DomEvent.stop(e);openNote(n.id)}).addTo(noteLayer)})}
+drawNotes();
+let draftNote=null;
+function openNote(id,ll){
+  draftNote=id?{...notes.find(n=>n.id===id)}:{id:'n'+Date.now(),lat:ll[0],lng:ll[1],st:'explore',txt:'',date:today()};
+  openPanel('note');
 }
-function dewPoint(t, rh){ // formula di Magnus
-  if (t == null || rh == null || rh <= 0) return null;
-  const a = 17.62, b = 243.12, g = Math.log(rh / 100) + a * t / (b + t);
-  return Math.round(b * g / (a - g) * 10) / 10;
-}
-async function loadSimo(){
-  try{
-    const [r1, r2] = await Promise.all([
-      fetchT('https://api.thingspeak.com/channels/' + SIMO_CH1.id + '/feeds.json?results=100&api_key=' + SIMO_CH1.key, 12000),
-      fetchT('https://api.thingspeak.com/channels/' + SIMO_CH2.id + '/feeds/last.json?api_key=' + SIMO_CH2.key, 12000).catch(() => null)
-    ]);
-    const j = await r1.json(), feeds = (j.feeds || []).filter(f => f.created_at);
-    if (!feeds.length) return null;
-    const rows = feeds.map(f => Object.assign({t: new Date(f.created_at)}, simoConv(f)));
-    const last = rows[rows.length - 1], tEnd = last.t;
-    const day = rows.filter(r => r.temp != null && tEnd - r.t < 24*3600e3).map(r => r.temp);
-    let snow24 = null;
-    const old = rows.filter(r => r.snow != null && Math.abs(r.t - (tEnd - 24*3600e3)) < 2*3600e3);
-    if (last.snow != null && old.length) snow24 = Math.round((last.snow - old[0].snow) * 10) / 10;
-    let wet = null;
-    if (r2 && r2.ok){ const k = await r2.json(); if (k && k.field1 != null && k.field1 !== '') wet = Math.round(+k.field1 * 10) / 10; }
-    const lastVal = key => { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][key] != null) return rows[i][key]; return null; };
-    const o = {ts: Date.now(), when: tEnd.toISOString(),
-      temp: last.temp, tmin: day.length ? Math.min(...day) : null, tmax: day.length ? Math.max(...day) : null,
-      hum: last.hum, wet, ir: last.ir, snow: lastVal('snow'), snow24, fresh: lastVal('fresh')};
-    o.dew = dewPoint(o.temp, o.hum);
-    return o;
-  }catch(e){ return null; }
-}
-function simoCard(loading){
-  const d = simo && simo.when ? simo : null;
-  const n1 = x => x == null ? null : (Math.round(x*10)/10).toString().replace('.', ',');
-  let body;
-  if (d){
-    const t = new Date(d.when);
-    body = kv('Temperatura', d.temp != null ? n1(d.temp) + '°' + (d.tmin != null ? '  (min ' + n1(d.tmin) + '° / max ' + n1(d.tmax) + '°)' : '') : null) +
-      kv('Umidità', d.hum != null ? d.hum + '%' : null) +
-      kv('Temperatura bulbo umido', d.wet != null ? n1(d.wet) + '°' : null) +
-      resaHtml(d.wet) +
-      kv('Punto di rugiada', d.dew != null ? n1(d.dew) + '°' : null) +
-      kv('Temperatura IR (superficie)', d.ir != null ? n1(d.ir) + '°' : null) +
-      kv('Altezza neve', d.snow != null ? n1(d.snow) + ' cm' + (d.snow24 ? '  (' + (d.snow24 > 0 ? '+' : '') + n1(d.snow24) + ' in 24 h)' : '') : null) +
-      kv('Neve fresca', d.fresh != null ? n1(d.fresh) + ' cm' : null) +
-      '<div class="note" style="padding:6px 0 0">Ultimo dato: ' + t.toLocaleDateString('it-IT',{day:'numeric',month:'short'}) + ' ore ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' · nuovo dato ogni 15 min' + (loading ? ' · aggiorno…' : '') + '</div>';
-  } else body = '<div class="note" style="padding:0">' + (loading ? 'Leggo i dati della centralina…' : 'Dati della centralina non raggiungibili in questo momento.') + '</div>';
-  return '<div class="card"><b style="display:flex;justify-content:space-between;margin-bottom:4px">Centralina SimoMarco<span style="color:var(--mut);font-weight:400">Limone</span></b>' + body +
-    '<div class="links"><a href="' + SIMO_URL + '" target="_blank" rel="noopener">📈 Grafici della centralina →</a></div></div>';
-}
-let rb = LS.get('ml.rb', null), liveOn = false;
-function kv(k, v){ return v == null || v === '' ? '' : '<div class="kv"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; }
 
-// ---------- Termometro SwitchBot (giardino a Limone, via worker che firma la richiesta) ----------
-let sb = LS.get('ml.sb', null);
-async function loadSwitchbot(){
-  const own = (LS.get('ml.proxy', '') || DEF_PROXY).trim().replace(/\/+$/, '');
-  if (!own) return null;
-  try{
-    const r = await fetchT(own + '/?switchbot=temp', 12000);
-    const j = await r.json();
-    if (!j || j.errore || j.temp == null) return null;
-    const rec = {temp: j.temp, hum: j.hum, when: Date.now()};
-    sb = rec; LS.set('ml.sb', sb);
-    // storico per la taratura futura: tengo l'ultima lettura per ogni ora italiana, ultimi 10 giorni
-    const hist = LS.get('ml.sbhist', {}); hist[oraRoma(rec.when)] = rec.temp;
-    const lim = oraRoma(Date.now() - 10*864e5);
-    Object.keys(hist).forEach(k => { if (k < lim) delete hist[k]; });
-    LS.set('ml.sbhist', hist);
-    return sb;
-  }catch(e){ return null; }
+/* ---------- TRACCE SALVATE / GPX ---------- */
+const shown=L.layerGroup().addTo(map);
+function gpx(name,pts){
+  const tp=pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}">${p[2]!=null?`<ele>${p[2]}</ele>`:''}${p[3]?`<time>${new Date(p[3]).toISOString()}</time>`:''}</trkpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Sentieri MTB" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(name)}</name><trkseg>${tp}</trkseg></trk></gpx>`;
 }
-function sbCard(loading){
-  const n1 = x => x == null ? null : (Math.round(x*10)/10).toString().replace('.', ',');
-  let body;
-  if (sb && sb.temp != null){
-    const t = new Date(sb.when);
-    body = kv('Temperatura', n1(sb.temp) + '°') + kv('Umidità', sb.hum != null ? sb.hum + '%' : null) +
-      kv('Bulbo umido', sb.hum != null ? n1(wetBulb(sb.temp, sb.hum)) + '°' : null) +
-      (sb.hum != null ? resaHtml(wetBulb(sb.temp, sb.hum)) : '') +
-      '<div class="note" style="padding:6px 0 0">Letto alle ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + (loading ? ' · aggiorno…' : '') + '</div>';
-  } else body = '<div class="note" style="padding:0">' + (loading ? 'Leggo il termometro…' : 'Termometro non configurato o non raggiungibile.') + '</div>';
-  return '<div class="card"><b style="display:flex;justify-content:space-between;margin-bottom:4px">Termometro giardino<span style="color:var(--mut);font-weight:400">SwitchBot</span></b>' + body + '</div>';
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+const fname=s=>s.replace(/[^\w\-àèéìòù ]+/gi,'').trim().replace(/\s+/g,'_')||'giro';
+function showTrack(t,color){
+  shown.clearLayers();addArrows(t.pts.map(p=>[p[0],p[1]]),color||'#1971c2',shown,Math.max(300,(t.dist||wayLen(t.pts))/12));const runs=[];let cur=null;
+  t.pts.forEach((p,i)=>{const off=!!p[4];if(!cur||cur.off!==off){const last=cur&&cur.ll[cur.ll.length-1];cur={off,ll:last?[last]:[]};runs.push(cur)}cur.ll.push([p[0],p[1]])});
+  runs.forEach(r=>{if(r.ll.length<2)return;const l=L.polyline(r.ll,r.off?{color:'#c92a2a',weight:5,dashArray:'8 8'}:{color:color||'#1971c2',weight:5}).addTo(shown);
+    if(r.off)l.bindPopup(`<div class="pop"><h4>Tratto fuori dai sentieri in mappa</h4><div>${km(wayLen(r.ll))}. Potrebbe essere un sentiero che non c'è ancora su OpenStreetMap.</div><div class="acts"><button data-act="offnote" data-lat="${r.ll[r.ll.length>>1][0]}" data-lng="${r.ll[r.ll.length>>1][1]}">Segna “Da esplorare”</button></div></div>`)});
+  const b=L.latLngBounds(t.pts.map(p=>[p[0],p[1]]));if(b.isValid())map.fitBounds(b,{padding:[30,30]});closePanel()}
+function parseGpx(txt,fallbackName){
+  const x=new DOMParser().parseFromString(txt,'application/xml');const nodes=[...x.querySelectorAll('trkpt,rtept')];
+  if(!nodes.length)throw new Error('nessun punto GPS nel file');
+  const all=nodes.map(n=>{const el=n.querySelector('ele'),tm=n.querySelector('time');return[+(+n.getAttribute('lat')).toFixed(6),+(+n.getAttribute('lon')).toFixed(6),el?Math.round(+el.textContent):null,tm?Date.parse(tm.textContent)||null:null]});
+  /* il Garmin registra un punto al secondo: ne tengo uno ogni 5 m circa */
+  const pts=[all[0]];for(const p of all){const q=pts[pts.length-1];if(map.distance(q,p)>=5)pts.push(p)}if(pts[pts.length-1]!==all[all.length-1])pts.push(all[all.length-1]);
+  const nm=((x.querySelector('trk>name,rte>name,metadata>name')||{}).textContent||'').trim()||fallbackName;
+  return {name:nm,start:pts[0][3]||Date.now(),end:pts[pts.length-1][3]||null,raw:pts,pts,imported:true};
 }
-function cannoniHtml(){   // riepilogo resa cannoni in cima alla Diretta, dal bulbo umido di Pancani
-  const d = arpa && arpa.st && arpa.st[0];   // Pancani (S4613), la quota sciabile
-  const c = cannoneSel();
-  if (!d || d.temp == null || d.hum == null)
-    return '<div class="now"><div class="ico">❄️</div><div><div class="sub">In attesa dei dati di Pancani…</div></div></div>';
-  const tw = wetBulb(d.temp, d.hum), r = resaCannone(tw);
-  const sem = tw > -2.5 ? '🔴' : tw > -5 ? '🟠' : '🟢';
-  return '<div class="now"><div class="ico">' + sem + '</div><div>' +
-    '<div class="t" style="font-size:34px">' + (r.caldo ? 'niente neve' : '~' + r.m3 + ' m³/h') + '</div>' +
-    '<div class="sub">' + c.n.replace('Demaclenko ', '') + ' · max ' + c.max + ' m³/h<br>bulbo umido ' + n1(tw) + '° a Pancani</div>' +
-    '</div></div>';
-}
-function renderLive(loadingRB){
-  const L = $('vLive');
-  let rbHtml;
-  if (rb){
-    const t = new Date(rb.ts);
-    rbHtml = kv('Temperatura a valle', rb.valle != null ? rb.valle + '°' : null) + kv('Temperatura in quota', rb.quota != null ? rb.quota + '°' : null) +
-      kv('Neve al suolo', rb.nmin != null ? rb.nmin + (rb.nmax != null ? '–' + rb.nmax : '') + ' cm' : null) + kv('Ultima nevicata', rb.ultima) +
-      kv('Impianti aperti', rb.impianti) + kv('Piste aperte', rb.piste) + kv('Valico del Tenda', rb.valico) + kv('Bollettino aggiornato', rb.agg);
-    rbHtml = (rbHtml || '<div class="note">Il sito ha risposto ma non ho trovato i valori.</div>') +
-      '<div class="note" style="padding:6px 0 0">Letto alle ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + (loadingRB ? ' · aggiorno…' : '') + '</div>';
-  } else rbHtml = '<div class="note" style="padding:0">' + (loadingRB ? 'Leggo i dati dal sito della Riserva Bianca…' : 'Dati non raggiungibili in questo momento.') + '</div>';
+let fileMode='gpx';
+$('#fileIn').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  if(fileMode==='json'){try{const d=JSON.parse(await files[0].text());const mergeBy=(a,b,k)=>{const ids=new Set(a.map(x=>x[k]));return a.concat((b||[]).filter(x=>!ids.has(x[k])))};
+      notes=mergeBy(notes,d.notes,'id');store.set('mtb.notes',notes);tracks=mergeBy(tracks,d.tracks,'start');saveTracks();store.set('mtb.routes',mergeBy(store.get('mtb.routes',[]),d.routes,'id'));drawNotes();toast('Backup importato');renderPanel()}
+    catch(err){toast('Backup non leggibile: '+err.message)}return}
+  await tracksReady;let last=null,n=0;
+  for(const f of files){
+    try{const t=parseGpx(await f.text(),f.name.replace(/\.gpx$/i,''));
+      if(tracks.some(x=>x.start===t.start&&x.raw&&x.raw.length===t.raw.length)){toast('“'+t.name+'” è già tra le uscite');continue}
+      setStatus(`Importo ${++n}/${files.length}: ${t.name}`,true);await snapTrack(t);tracks.push(t);last=t}
+    catch(err){toast(f.name+': '+err.message)}}
+  tracks.sort((a,b)=>b.start-a.start);await saveTracks();computeRidden();
+  if(last)openTrack(tracks.indexOf(last));else renderPanel();
+};
 
-  if ($('liveRB')){
-    $('liveRB').innerHTML = rbHtml; $('liveArpa').innerHTML = arpaCard(loadingRB); $('liveSimo').innerHTML = simoCard(loadingRB);
-    if ($('liveSB')) $('liveSB').innerHTML = sbCard(loadingRB);
-    if ($('liveCann')) $('liveCann').innerHTML = cannoniHtml();
-    updateCams();
-    return;
+/* ---------- USO SENZA SEGNALE (offline) ---------- */
+let swOk=false;
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').then(()=>{swOk=true}).catch(()=>{})}
+let off={busy:false,done:0,tot:0,fail:0,stop:false,zmax:16,usage:null};
+function tileXY(lat,lng,z){const n=2**z;const x=Math.floor((lng+180)/360*n);const r=lat*Math.PI/180;const y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);return [x,y]}
+function tileUrl(l,x,y,z){const o=l.options||{};const sub=o.subdomains||'abc';const subs=typeof sub==='string'?sub.split(''):sub;
+  return l._url.replace('{s}',subs[Math.abs(x+y)%subs.length]).replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{r}','')}
+function offlineList(){
+  const b=map.getBounds();const ls=[BASE[baseKey].l,...histOn.map(k=>HIST[k].l)].filter(l=>l._url&&!l.wmsParams);const urls=[];
+  for(const l of ls){const mz=Math.min(off.zmax,(l.options&&(l.options.maxNativeZoom||l.options.maxZoom))||17);
+    for(let z=11;z<=mz;z++){const [x0,y0]=tileXY(b.getNorth(),b.getWest(),z),[x1,y1]=tileXY(b.getSouth(),b.getEast(),z);
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.push(tileUrl(l,x,y,z))}}
+  return urls;
+}
+async function storageInfo(){try{const e=await navigator.storage.estimate();off.usage=e.usage}catch(e){off.usage=null}if(panel==='more')renderPanel()}
+async function downloadOffline(){
+  if(!swOk){toast('Il salvataggio offline funziona solo dal sito (https), non dall’anteprima');return}
+  const urls=offlineList();if(urls.length>6000){toast('Zona troppo grande: avvicina la mappa o abbassa il dettaglio');return}
+  try{await navigator.storage.persist()}catch(e){}
+  off={...off,busy:true,done:0,tot:urls.length,fail:0,stop:false};renderPanel();
+  await loadTrails(true,map.getBounds()); /* i sentieri della zona finiscono nella memoria del telefono */
+  let i=0;const worker=async()=>{while(i<urls.length&&!off.stop){const u=urls[i++];
+    try{await fetch(u,{mode:'no-cors'})}catch(e){off.fail++}off.done++;if(off.done%20===0&&panel==='more')renderPanel()}};
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  off.busy=false;toast(off.stop?'Scaricamento interrotto':`Zona salvata: ${off.done-off.fail} riquadri di mappa`);storageInfo();
+}
+async function clearOffline(){try{await caches.delete('mtb-tiles');toast('Mappe scaricate cancellate')}catch(e){}storageInfo()}
+
+/* ---------- AGGIORNAMENTI: controlla se su GitHub c'è una versione nuova ---------- */
+async function checkUpdate(){
+  try{const r=await fetch('index.html?u='+Date.now(),{cache:'no-store'});if(!r.ok)return;const m=(await r.text()).match(/APP_VER='([^']+)'/);
+    if(m&&m[1]!==APP_VER&&!document.getElementById('upd')){const d=document.createElement('button');d.id='upd';d.className='btn a';d.textContent='Nuova versione disponibile · tocca per aggiornare';
+      d.style.cssText='position:fixed;z-index:1200;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top));box-shadow:0 2px 10px rgba(0,0,0,.25);white-space:nowrap';
+      d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}
+}
+setTimeout(checkUpdate,3000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+
+/* ---------- ORIENTAMENTO DELLA MAPPA ---------- */
+/* due dita per ruotare; il pulsante bussola: 1° tocco = la mappa segue la bussola del telefono, 2° tocco = nord in alto */
+let compassOn=false;
+function updNeedle(){const b=canRotate?map.getBearing():0;$('#needle').style.transform=`rotate(${-b}deg)`;$('#compBtn').classList.toggle('on',compassOn)}
+if(canRotate){
+  map.on('rotate',updNeedle);updNeedle();
+  $('#compBtn').onclick=async()=>{
+    if(compassOn){compassOn=false;try{map.compassBearing.disable()}catch(e){}map.setBearing(0);updNeedle();toast('Nord in alto');return}
+    if(Math.abs(map.getBearing())>1&&!compassOn&&$('#compBtn').dataset.next!=='compass'){map.setBearing(0);updNeedle();$('#compBtn').dataset.next='compass';toast('Nord in alto · tocca ancora per seguire la bussola');return}
+    $('#compBtn').dataset.next='';
+    try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('Permesso bussola negato: abilitalo nelle impostazioni di Safari');return}}
+      map.compassBearing.enable();compassOn=true;updNeedle();toast('La mappa segue la bussola · tocca di nuovo per nord in alto');
+      if(lastPos){follow=true;onPos(lastPos)}else startWatch()}
+    catch(e){toast('Bussola non disponibile su questo dispositivo')}};
+}else $('#compBtn').classList.add('hide');
+
+/* ---------- PANNELLI ---------- */
+let panel=null,mode=null;
+function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';return}
+  $('#modetxt').textContent=m==='plan'?'Tocca la mappa o un sentiero per costruire il giro':'Tocca la mappa dove mettere la nota';c.style.display='block'}
+$('#modeoff').onclick=()=>setMode(null);
+map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode==='plan'){planClick(ll)}else if(mode==='note'){setMode(null);openNote(null,ll)}});
+const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',propose:'Giro proposto',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
+function openPanel(p){panel=p;if(p==='more')storageInfo();$('#sheet').hidden=false;$('#stitle').textContent=TITLES[p];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderPanel()}
+function closePanel(){panel=null;$('#sheet').hidden=true;document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'))}
+$('#sclose').onclick=closePanel;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(panel===b.dataset.p)closePanel();else{openPanel(b.dataset.p);if(b.dataset.p==='plan')setMode('plan')}});
+const VALLEYS=[['Limone Piemonte',44.202,7.576,13],['Colle di Tenda e forti',44.150,7.565,14],['Valle Roya · Tenda',44.087,7.594,13],['Valle Roya · Saorge / Breil',43.960,7.535,13],['Valle Vermenagna · Vernante',44.245,7.534,13],['Valle Gesso · Valdieri',44.280,7.398,13],['Valle Stura · Vinadio',44.307,7.175,13],['Valle Grana · Castelmagno',44.405,7.212,13],['Valle Maira · Dronero',44.466,7.365,13],['Valle Maira · Acceglio',44.475,6.990,13]];
+
+let alignKey=null,alignStep=20;
+function alignHtml(){
+  const act=histOn.filter(k=>k!=='wm');
+  if(!act.length)return `<h3>Allinea carta storica</h3><p class="muted">Accendi una carta storica per poterla allineare.</p>`;
+  if(!act.includes(alignKey))alignKey=act[0];
+  const o=offs[alignKey]||[0,0];
+  const arrow=(dx,dy,t)=>`<button class="btn" data-act="nudge" data-dx="${dx}" data-dy="${dy}" aria-label="Sposta">${t}</button>`;
+  return `<h3>Allinea carta storica</h3>
+  <p class="muted">Le carte vecchie sono spesso spostate di qualche decina di metri. Scegli un punto sicuro (chiesa, forte, ponte, colle), poi sposta la carta finché coincide con la mappa sotto.</p>
+  <select id="alignSel">${act.map(k=>`<option value="${k}" ${k===alignKey?'selected':''}>${esc(HIST[k].n)}</option>`).join('')}</select>
+  <div style="display:grid;grid-template-columns:repeat(3,56px);gap:6px;justify-content:center;margin:10px 0">
+    <span></span>${arrow(0,1,'↑')}<span></span>${arrow(-1,0,'←')}<button class="btn" data-act="nudge0" aria-label="Azzera">0</button>${arrow(1,0,'→')}<span></span>${arrow(0,-1,'↓')}<span></span></div>
+  <div class="row" style="justify-content:center">${[5,20,100].map(s=>`<button class="btn ${s===alignStep?'p':''}" data-act="step" data-s="${s}">${s} m</button>`).join('')}</div>
+  <p class="muted" style="text-align:center">Spostamento: ${o[0]>=0?'est':'ovest'} ${Math.abs(o[0])} m · ${o[1]>=0?'nord':'sud'} ${Math.abs(o[1])} m</p>`;
+}
+let curTr=-1;
+const durFmt=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+function openTrack(i){curTr=i;showTrack(tracks[i]);openPanel('track')}
+function renderPanel(){
+  const B=$('#body');let h='';
+  if(panel==='trails'){
+    h=`<div class="row"><button class="btn p" data-act="load">Carica sentieri in questa zona</button></div>
+    <label class="chk"><input type="checkbox" id="autoChk" ${auto?'checked':''}> Carica in automatico quando sposti la mappa</label>
+    <p class="muted">${seen.size} tratti caricati. Dati di OpenStreetMap: tocca un sentiero per i dettagli.</p>
+    <h3>Mostra per difficoltà</h3>`+Object.entries(GR).map(([k,[n,c]])=>`<label class="chk"><input type="checkbox" data-g="${k}" ${gOn.includes(k)?'checked':''}><span class="sw ${k==='na'?'dash':''}" style="background:${c}"></span>${n}</label>`).join('')+
+    `<p class="muted">Molti vecchi sentieri non hanno ancora il grado MTB: sono quelli tratteggiati grigi, i più interessanti da esplorare.</p>
+    <h3>Sentieri che hai già fatto</h3>${(()=>{const r=riddenKm();return tracks.length?`<p class="muted">Nelle tue uscite hai percorso <b>${r.n}</b> tratti di sentiero diversi, <b>${km(r.m)}</b> (tra quelli caricati sulla mappa).</p>`:'<p class="muted">Importa le uscite del Garmin per vedere quali sentieri hai già fatto.</p>'})()}
+    ${[['show','Evidenziali in giallo'],['todo','Mostra solo quelli mai fatti'],['off','Non evidenziare']].map(([k,l])=>`<label class="chk"><input type="radio" name="done" data-done="${k}" ${doneMode===k?'checked':''}>${l}</label>`).join('')}`;
   }
-  L.innerHTML =
-    '<h2>Cannoni da neve</h2><div class="card" id="liveCann">' + cannoniHtml() + '</div>' +
-    '<h2>Riserva Bianca</h2><div class="card" id="liveRB">' + rbHtml + '</div>' +
-    '<h2>Stazioni Arpa Piemonte</h2><div id="liveArpa">' + arpaCard(loadingRB) + '</div>' +
-    '<h2>Centralina SimoMarco</h2><div id="liveSimo">' + simoCard(loadingRB) + '</div>' +
-    '<h2>Termometro giardino</h2><div id="liveSB">' + sbCard(loadingRB) + '</div>' +
-    radarHtml() +
-    '<h2>Link utili</h2><div class="card links">' +
-      '<a href="https://riservabianca.it/info" target="_blank" rel="noopener">❄️ Bollettino neve – Riserva Bianca</a>' +
-      '<a href="https://www.arpa.piemonte.it/rischi_naturali/boll/bollettino_meteotestuale.pdf" target="_blank" rel="noopener">📄 Bollettino meteo Arpa Piemonte</a>' +
-      '<a href="https://bollettini.aineva.it/bulletin/latest?region=IT-21" target="_blank" rel="noopener">⚠️ Bollettino valanghe (AINEVA)</a>' +
-      '<a href="https://www.tunneltenda.it/" target="_blank" rel="noopener">🚗 Tunnel del Tenda: orari</a></div>';
+  else if(panel==='maps'){
+    h=`<h3>Mappa di base</h3>`+Object.entries(BASE).map(([k,o])=>`<label class="chk"><input type="radio" name="base" data-b="${k}" ${k===baseKey?'checked':''}>${o.n}</label>`).join('')+
+    `<h3>Mappe storiche e strati</h3>`+Object.entries(HIST).map(([k,o])=>`<label class="chk"><input type="checkbox" data-h="${k}" ${histOn.includes(k)?'checked':''}>${o.n}</label>`).join('')+
+    `<h3>Trasparenza mappe storiche</h3><input type="range" id="opR" min="0.2" max="1" step="0.05" value="${histOp}">
+    <label class="chk"><input type="checkbox" id="parkChk" ${parksOn?'checked':''}><span class="sw dash" style="background:#9c36b5"></span>Confini di parchi e aree protette</label>
+    ${alignHtml()}
+    <p class="muted">Trucco: metti la carta storica sopra il satellite e abbassa la trasparenza. Le mulattiere disegnate un tempo e assenti oggi dalla mappa sono i sentieri da andare a cercare: segnale con una nota “Da esplorare”. Le carte francesi coprono la Valle Roya. Per le valli italiane: la Carta Tecnica regionale disegna anche le mulattiere più piccole, e le foto aeree degli anni ’80 mostrano sentieri oggi spariti nel bosco.</p>`;
+  }
+  else if(panel==='plan'){
+    const L0=routeLen();
+    h=`<button class="btn a" data-act="propose" style="width:100%">Proponimi un giro ad anello</button>
+    <label class="chk"><input type="checkbox" id="snapChk" ${snapPlan?'checked':''}> Segui i sentieri (il giro passa sui sentieri e sulle strade)</label>
+    <p class="muted">Tocca la mappa dove vuoi passare: il giro va da un punto all'altro seguendo i sentieri, preferendoli alle strade. Togli la spunta per tracciare a linea dritta.</p>
+    <div class="stats"><div><b>${km(L0)}</b><span>distanza</span></div><div><b>${elev?'+'+Math.round(elev.up)+' m':'–'}</b><span>salita</span></div><div><b>${elev?'−'+Math.round(elev.dn)+' m':'–'}</b><span>discesa</span></div></div>
+    ${profileSvg()}
+    <div class="row"><button class="btn" data-act="undo" ${undo.length?'':'disabled'}>Annulla</button><button class="btn" data-act="elev" ${route.length>1?'':'disabled'}>Calcola dislivello</button><button class="btn" data-act="reverse" ${route.length>1?'':'disabled'}>Inverti senso</button><button class="btn d" data-act="clear" ${route.length?'':'disabled'}>Svuota</button></div>
+    <h3>Salva il giro</h3><input type="text" id="rname" placeholder="Nome del giro, es. Anello forti del Tenda">
+    <div class="row"><button class="btn p" data-act="saveroute" ${route.length>1?'':'disabled'}>Salva</button><button class="btn" data-act="gpxroute" ${route.length>1?'':'disabled'}>Esporta GPX</button></div>
+    <h3>Giri salvati</h3>`+(store.get('mtb.routes',[]).map(r=>`<div class="item"><div class="t">${esc(r.name)}<small>${km(wayLen(r.pts))}${r.up?' · +'+r.up+' m':''} · ${esc(r.date)}</small></div><button data-act="loadroute" data-id="${esc(r.id)}">Apri</button><button data-act="delroute" data-id="${esc(r.id)}">Elimina</button></div>`).join('')||'<p class="muted">Nessun giro salvato.</p>');
+  }
+  else if(panel==='rec'){
+    let rh='';
+    if(recording){const sec=(Date.now()-rec.start)/1000;const hh=Math.floor(sec/3600),mm=Math.floor(sec%3600/60);
+      rh=`<div class="stats"><div><b>${km(rec.dist)}</b><span>percorsi</span></div><div><b>${hh}:${String(mm).padStart(2,'0')}</b><span>tempo</span></div><div><b>${rec.pts.length}</b><span>punti GPS</span></div></div>
+      ${(()=>{const w=rec.curId&&ways.get(rec.curId);if(!w)return '<p class="muted">Sei fuori dai sentieri in mappa (o non ancora caricati qui).</p>';const tg=w.w.tags||{};return `<p><b>Sei su:</b> ${esc(tg.name||(w.road?'Strada':GR[gradeOf(tg)][0]))}${tg['mtb:scale']!=null?' · S'+esc(tg['mtb:scale']):''}</p>`})()}
+      <button class="btn a" data-act="stoprec" style="width:100%">Ferma e salva</button>
+      <p class="muted">Tieni l’app aperta: se lo schermo si spegne il telefono può sospendere il GPS.</p>`}
+    else rh=`<button class="btn" data-act="startrec" style="width:100%">Inizia a registrare col telefono</button>`;
+    h=`<button class="btn p" data-act="importgpx" style="width:100%">Importa uscite dal Garmin (GPX)</button>
+    <details style="margin:8px 0"><summary class="muted">Come prendere il GPX da Garmin Connect</summary><p class="muted">Dal sito connect.garmin.com apri l’attività → ingranaggio in alto a destra → <b>Export to GPX</b>. Puoi importare più file insieme: l’app aggancia ogni uscita ai sentieri e calcola le statistiche.</p></details>
+    <h3>Le mie uscite</h3>`+(tracks.map((t,i)=>{const st=t.stats;return `<div class="item"><div class="t"><b>${esc(t.name)}</b><small>${new Date(t.start).toLocaleDateString('it-IT')} · ${km(t.dist||0)}${st&&st.up?' · +'+st.up+' m':''}${st&&st.dist?' · '+Math.round(st.trail/st.dist*100)+'% sentiero':''}</small></div><button data-act="showtr" data-i="${i}">Apri</button></div>`}).join('')||'<p class="muted">Nessuna uscita. Importa il GPX della tua prossima uscita col Garmin.</p>')+
+    `<details ${recording?'open':''} style="margin-top:14px"><summary class="muted">Registra col telefono (quando non hai il Garmin)</summary>${rh}</details>`;
+  }
+  else if(panel==='track'){const t=tracks[curTr];
+    if(!t)h='<p class="muted">Uscita non trovata.</p>';
+    else{const st=t.stats;const bar=(lab,m,tot,c,dash)=>`<div style="margin:6px 0"><div class="row" style="justify-content:space-between;margin:0"><span>${lab}</span><span class="muted">${km(m)} · ${tot?Math.round(m/tot*100):0}%</span></div><div class="bar"><span style="width:${tot?(m/tot*100).toFixed(1):0}%;background:${c}${dash?';opacity:.6':''}"></span></div></div>`;
+      h=`<p style="margin:0 0 4px"><b>${esc(t.name)}</b></p><p class="muted" style="margin:0">${new Date(t.start).toLocaleString('it-IT',{dateStyle:'full',timeStyle:'short'})}</p>
+      <div class="stats"><div><b>${km(st?st.dist:t.dist||0)}</b><span>distanza</span></div><div><b>${st&&st.up?'+'+st.up+' m':'–'}</b><span>salita</span></div><div><b>${st&&st.dur?durFmt(st.dur):'–'}</b><span>tempo</span></div></div>`;
+      if(!st)h+=`<p class="muted">Statistiche non ancora calcolate: tocca “Riaggancia”.</p>`;
+      else{
+        h+=`<h3>Su cosa hai pedalato</h3>${bar('Sentieri e carrarecce',st.trail,st.dist,'#2b9348')}${bar('Strade',st.road,st.dist,'#868e96')}${bar('Fuori dalla mappa (da esplorare?)',st.off,st.dist,'#c92a2a',1)}`;
+        const gk=Object.keys(GR).filter(k=>st.grades[k]);
+        if(gk.length)h+=`<h3>Difficoltà dei sentieri</h3>`+gk.map(k=>bar(GR[k][0],st.grades[k],st.trail,GR[k][1])).join('');
+        if(st.named.length)h+=`<h3>Sentieri percorsi</h3>`+st.named.map(([n,g,m])=>`<div class="item"><span class="dot" style="background:${(GR[g]||GR.na)[1]}"></span><div class="t">${esc(n)}<small>${esc((GR[g]||GR.na)[0])} · ${km(m)}</small></div></div>`).join('');
+        h+=`<p class="muted">Dislivello calcolato dall’altimetro del GPS. In rosso tratteggiato sulla mappa i pezzi fuori da ogni sentiero conosciuto.</p>`}
+      h+=`<div class="row"><button class="btn p" data-act="mapTr" data-i="${curTr}">Vedi sulla mappa</button><button class="btn" data-act="snaptr" data-i="${curTr}">Riaggancia</button><button class="btn" data-act="gpxtr" data-i="${curTr}">GPX</button><button class="btn d" data-act="deltr" data-i="${curTr}">Elimina</button></div>
+      <div class="row"><button class="btn" data-act="backtr">← Tutte le uscite</button></div>`}
+  }
+  else if(panel==='notes'){
+    h=`<button class="btn p" data-act="newnote" style="width:100%">Aggiungi una nota sulla mappa</button>
+    <div class="row">${Object.values(ST).map(([n,c])=>`<span class="row" style="margin:0 8px 0 0"><span class="dot" style="background:${c}"></span><span class="muted">${n}</span></span>`).join('')}</div>`+
+    (notes.slice().reverse().map(n=>`<div class="item"><span class="dot" style="background:${(ST[n.st]||ST.check)[1]}"></span><div class="t">${esc(n.txt||'(senza testo)')}<small>${esc((ST[n.st]||ST.check)[0])} · ${esc(n.date)}</small></div><button data-act="gonote" data-id="${esc(n.id)}">Vai</button></div>`).join('')||'<p class="muted">Nessuna nota. Segna frane, sentieri chiusi, passaggi belli o tracce trovate sulle mappe vecchie.</p>');
+  }
+  else if(panel==='note'&&draftNote){
+    h=`<label class="muted">Stato</label><select id="nst">${Object.entries(ST).map(([k,[n]])=>`<option value="${k}" ${k===draftNote.st?'selected':''}>${n}</option>`).join('')}</select>
+    <label class="muted" style="display:block;margin-top:10px">Nota</label><textarea id="ntxt" placeholder="Es. mulattiera sulla carta del 1880, da verificare se esiste ancora"></textarea>
+    <p class="muted">${draftNote.lat.toFixed(5)}, ${draftNote.lng.toFixed(5)} · ${esc(draftNote.date)}</p>
+    <div class="row"><button class="btn p" data-act="savenote">Salva nota</button>${notes.some(n=>n.id===draftNote.id)?'<button class="btn d" data-act="delnote">Elimina</button>':''}</div>`;
+  }
+  else if(panel==='propose'){
+    h=`<p class="muted" style="margin-top:0">L’app cerca anelli sui sentieri che partono e tornano nello stesso punto, e sceglie il senso di marcia per salire il più possibile su strade e carrarecce e scendere sui sentieri. Le frecce sulla mappa indicano il senso; nel pianificatore puoi invertirlo.</p>
+    <label class="muted">Partenza</label><select id="pFrom"><option value="center" ${prop.from==='center'?'selected':''}>Centro della mappa (sposta la mappa dove vuoi partire)</option><option value="gps" ${prop.from==='gps'?'selected':''}>La mia posizione GPS</option></select>
+    <label class="muted" style="display:block;margin-top:10px">Lunghezza: <b id="pKmL">${prop.km} km</b></label><input type="range" id="pKm" min="5" max="60" step="1" value="${prop.km}">
+    <label class="muted" style="display:block;margin-top:6px">Difficoltà massima</label><select id="pG">${[[0,'S0 · facile'],[1,'Fino a S1'],[2,'Fino a S2'],[3,'Fino a S3'],[5,'Qualsiasi']].map(([v,l])=>`<option value="${v}" ${prop.maxG==v?'selected':''}>${l}</option>`).join('')}</select>
+    <label class="muted" style="display:block;margin-top:10px">Preferenza</label><select id="pPref"><option value="trail" ${prop.pref==='trail'?'selected':''}>Più sentiero possibile</option><option value="mix" ${prop.pref==='mix'?'selected':''}>Misto: anche strade per salire</option></select>
+    <div class="row" style="margin-top:12px"><button class="btn p" data-act="runprop" ${prop.busy?'disabled':''} style="flex:1">${prop.busy?'Sto cercando…':'Trova giri'}</button></div>
+    <p class="muted">Per i sentieri senza grado MTB la difficoltà non è nota: controlla sempre prima di partire.</p>`+
+    (prop.res?`<h3>Tocca un giro per vederlo da solo sulla mappa, poi “Scegli”</h3>`+prop.res.map((c,i)=>`<div class="item" data-act="selprop" data-i="${i}" style="cursor:pointer;${prop.sel===i?'background:var(--soft);border-radius:10px;padding-inline:8px':''}"><span class="dot" style="background:${PCOL[i]}"></span><div class="t"><b>Anello verso ${c.dir}</b><small>${km(c.len)}${c.up!=null?' · +'+c.up+' m':''} · ${Math.round((1-c.road/c.len)*100)}% sentiero${c.reused/c.len>.15?' · alcuni tratti andata e ritorno':''}${c.tDn!=null?`<br>Senso scelto: sul sentiero scendi ${c.tDn} m e sali ${c.tUp} m`:''}</small></div><button data-act="useprop" data-i="${i}" style="background:${PCOL[i]};color:#fff">Scegli</button></div>`).join(''):'');
+  }
+  else if(panel==='more'){
+    h=`<h3>Vai alla valle</h3><select id="valSel"><option value="">Scegli…</option>${VALLEYS.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('')}</select>
+    <h3>Uso senza segnale</h3>
+    <p class="muted">Prima di partire, con il Wi-Fi di casa: inquadra la zona del giro e scaricala. In montagna senza segnale vedrai mappa, sentieri e la tua posizione. Le zone che guardi online restano comunque salvate.</p>
+    ${off.busy?`<p><b>Scarico… ${off.done}/${off.tot}</b>${off.fail?` (${off.fail} non riusciti)`:''}</p><div class="bar"><span style="width:${(off.done/Math.max(1,off.tot)*100).toFixed(1)}%;background:var(--ink)"></span></div><div class="row"><button class="btn" data-act="offstop">Interrompi</button></div>`
+    :`<label class="muted">Dettaglio</label><select id="offZ"><option value="15" ${off.zmax==15?'selected':''}>Normale (più leggero)</option><option value="16" ${off.zmax==16?'selected':''}>Alto (per i sentieri)</option><option value="17" ${off.zmax==17?'selected':''}>Massimo (pesante)</option></select>
+    <p class="muted">${(()=>{const n=offlineList().length;return `Zona inquadrata: circa ${n} riquadri, ${Math.max(1,Math.round(n*25/1024))} MB${n>6000?' — troppi, avvicina la mappa':''}`})()}. Si scaricano la mappa di base e le carte storiche accese (non quelle del Piemonte).</p>
+    <div class="row"><button class="btn p" data-act="offdl">Scarica la zona che vedi</button><button class="btn d" data-act="offclear">Cancella mappe</button></div>`}
+    <p class="muted">${off.usage!=null?'Spazio usato dall’app: '+Math.round(off.usage/1048576)+' MB':''}</p>
+    <h3>Telefono ↔ computer</h3><p class="muted">I dati (note, giri, uscite) restano in questo browser. Per averli anche sull’altro dispositivo esporta il backup e importalo di là.</p>
+    <div class="row"><button class="btn" data-act="backup">Esporta backup</button><button class="btn" data-act="restore">Importa backup</button></div>
+    <h3>Da dove vengono i dati</h3><p class="muted">Sentieri: OpenStreetMap (Overpass). Mappe storiche: IGN Géoplateforme (Francia) e Regione Piemonte (CTR e foto aeree). Quote: Open-Meteo. Un sentiero sulla mappa non garantisce che sia percorribile o aperto alle bici: verifica sempre sul posto.</p>
+    <p class="muted">Versione app: ${APP_VER}</p>`;
+  }
+  B.innerHTML=h;
+  if(panel==='note'&&draftNote)$('#ntxt').value=draftNote.txt||'';
 }
-// ---------- scheda Webcam: video in diretta + webcam Riserva Bianca ----------
-function updateCams(){   // aggiorna le webcam con l'ultimo scatto quando arriva
-  CAMS.forEach(c => {
-    const im = document.querySelector('#vWebcam img[data-id="' + c.id + '"]'), st = rb && rb.cams && rb.cams[c.id];
-    if (im && st && im.src.indexOf(st) < 0){ im.dataset.b = 0; im.src = camSrc(c.id); }
-  });
-}
-function renderWebcam(){
-  const V = $('vWebcam');
-  V.innerHTML =
-    '<h2>Diretta video</h2><div class="cam"><div class="yt"><iframe src="https://www.youtube.com/embed/live_stream?channel=UCqz6HBb2cM5rPs7CBZH75vQ&mute=1&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="Diretta Limone Piemonte"></iframe></div></div>' +
-    '<h2>Webcam Riserva Bianca</h2>' + CAMS.map(c =>
-      '<div class="cam"><b>' + c.n + '<span></span></b><a href="https://riservabianca.it/info" target="_blank" rel="noopener"><img data-id="' + c.id + '" data-b="0" src="' + camSrc(c.id) + '" alt="' + c.n + '" onerror="camErr(this)" onload="camOk(this)"></a></div>').join('') +
-    '<h2>Altre webcam</h2><div class="card links">' +
-      '<a href="https://www.snow-online.com/ski-resort/limone-piemonte/webcam/top-station-of-the-pancani-chair-lift.htm" target="_blank" rel="noopener">📷 Webcam arrivo Pancani (dal vivo) →</a>' +
-      '<a href="https://www.snow-online.com/webcams/ski-resort/limone-piemonte.html" target="_blank" rel="noopener">📷 Tutte le webcam di Limone →</a></div>';
-  updateCams();
-}
-async function showWebcam(){
-  renderWebcam();
-  if (!rb || Date.now() - rb.ts > 30*60*1000){ const r = await loadRB(); if (r){ rb = r; LS.set('ml.rb', rb); updateCams(); } }
-}
-async function showLive(){
-  const first = !$('liveRB');
-  renderLive(true);
-  if (first) initRadar();
-  const [r, a, sm] = await Promise.all([loadRB(), loadArpa(), loadSimo(), loadSwitchbot()]);
-  if (sm){ simo = sm; LS.set('ml.simo', simo); }
-  if (r){ rb = r; LS.set('ml.rb', rb); }
-  if (a){ arpa = a; LS.set('ml.arpa', arpa); }
-  if (liveOn) renderLive(false);
-}
-$('tabs').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  const v = b.dataset.v; liveOn = v === 'live';
-  [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b));
-  $('vPrev').hidden = v !== 'prev'; $('vLive').hidden = v !== 'live'; $('vWebcam').hidden = v !== 'cams'; $('vSearch').hidden = v !== 'search'; $('vStaz').hidden = v !== 'staz';
-  if (v === 'live') showLive();
-  else { stopRadar(); if (rmap){ try{ rmap.remove(); }catch(e){} rmap = null; } $('vLive').innerHTML = ''; } // chiude il radar quando esci da Diretta
-  if (v !== 'cams') $('vWebcam').innerHTML = '';   // ferma il video quando esci da Webcam
-  if (v === 'cams') showWebcam();
-  if (v === 'search') showSearch();
-  if (v === 'staz') showStazioni();
+
+$('#body').addEventListener('change',e=>{const t=e.target;
+  if(t.id==='snapChk'){snapPlan=t.checked;store.set('mtb.snapPlan',snapPlan)}
+  else if(t.id==='autoChk'){auto=t.checked;store.set('mtb.auto',auto);if(auto)loadTrails(false)}
+  else if(t.id==='pFrom'){prop.from=t.value}
+  else if(t.id==='pG'){prop.maxG=+t.value;store.set('mtb.propG',prop.maxG)}
+  else if(t.id==='pPref'){prop.pref=t.value;store.set('mtb.propPref',prop.pref)}
+  else if(t.id==='offZ'){off.zmax=+t.value;renderPanel()}
+  else if(t.dataset.done){doneMode=t.dataset.done;store.set('mtb.doneMode',doneMode);refreshDone()}
+  else if(t.dataset.g){const k=t.dataset.g;if(t.checked){gOn.push(k);groups[k].addTo(map)}else{gOn=gOn.filter(x=>x!==k);map.removeLayer(groups[k])}store.set('mtb.grades',gOn)}
+  else if(t.dataset.b){map.removeLayer(BASE[baseKey].l);baseKey=t.dataset.b;BASE[baseKey].l.addTo(map).bringToBack();store.set('mtb.base',baseKey)}
+  else if(t.dataset.h){const k=t.dataset.h;if(t.checked){histOn.push(k);HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map)}else{histOn=histOn.filter(x=>x!==k);map.removeLayer(HIST[k].l)}store.set('mtb.hist',histOn);renderPanel()}
+  else if(t.id==='alignSel'){alignKey=t.value;renderPanel()}
+  else if(t.id==='parkChk'){parksOn=t.checked;store.set('mtb.parks',parksOn);if(parksOn){parks.addTo(map);loadParks()}else map.removeLayer(parks)}
+  else if(t.id==='valSel'&&t.value!==''){const v=VALLEYS[+t.value];map.setView([v[1],v[2]],v[3]);closePanel()}
 });
+$('#body').addEventListener('input',e=>{if(e.target.id==='pKm'){prop.km=+e.target.value;store.set('mtb.propKm',prop.km);$('#pKmL').textContent=prop.km+' km'}
+if(e.target.id==='opR'){histOp=+e.target.value;store.set('mtb.histop',histOp);histOn.forEach(k=>k!=='wm'&&HIST[k].l.setOpacity(histOp))}});
 
-$('locs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cur = +b.dataset.i; LS.set('ml.cur', cur); render(); });
-$('main').addEventListener('click', e => {
-  const dh = e.target.closest('.dh'); if (!dh) return;
-  const box = dh.parentElement, open = !box.classList.contains('open');
-  document.querySelectorAll('.day.open').forEach(x => x.classList.remove('open'));
-  if (open){ box.classList.add('open'); openDay = dh.dataset.d; } else openDay = null;
-});
-$('bRef').addEventListener('click', () => { loadAllerta(); loadValanghe(); loadIncendi(); liveOn ? showLive() : load(); });
-$('bSet').addEventListener('click', openSettings);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && (!raw || Date.now() - raw.ts > 30*60*1000)){ load(); loadAllerta(); loadValanghe(); loadIncendi(); } });
+function act(a,el){
+  const id=el.dataset.id,i=+el.dataset.i;
+  if(a==='load')loadTrails(true);
+  else if(a==='offdl'){if(!off.busy)downloadOffline()}
+  else if(a==='offstop'){off.stop=true}
+  else if(a==='offclear'){clearOffline()}
+  else if(a==='propose'){setMode(null);openPanel('propose')}
+  else if(a==='runprop'){if(prop.busy)return;let st;
+    if(prop.from==='gps'){if(!lastPos){startWatch();toast('Attendo il GPS… riprova tra qualche secondo');return}st=[lastPos.coords.latitude,lastPos.coords.longitude]}
+    else{const c=map.getCenter();st=[c.lat,c.lng]}
+    prop.busy=true;prop.res=null;prop.sel=null;propLayer.clearLayers();renderPanel();
+    proposeLoops(st,prop.km,prop.maxG,prop.pref).then(r=>{prop.res=r;drawProposals()}).catch(e=>{gOpt=PLAN_OPT;toast(e.message);setStatus('Nessun giro trovato')}).finally(()=>{prop.busy=false;if(panel==='propose')renderPanel()})}
+  else if(a==='selprop'){selectProp(i)}
+  else if(a==='useprop'){map.closePopup();prop.sel=null;const c=prop.res&&prop.res[i];if(!c)return;undo=[0];route=c.path.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);propLayer.clearLayers();redrawRoute();if(c.up!=null)elev=null;openPanel('plan');setMode('plan');calcElev();$('#rname')&&($('#rname').value='Anello verso '+c.dir)}
+  else if(a==='nudge'||a==='nudge0'){if(!alignKey)return;const o=offs[alignKey]||[0,0];
+    offs[alignKey]=a==='nudge0'?[0,0]:[o[0]+(+el.dataset.dx)*alignStep,o[1]+(+el.dataset.dy)*alignStep];
+    store.set('mtb.offs',offs);applyOffsets();const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
+  else if(a==='step'){alignStep=+el.dataset.s;const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
+  else if(a==='addway'){const w=ways.get(+id);if(w){addToRoute(w.ll);map.closePopup()}}
+  else if(a==='notehere'){const w=ways.get(+id);if(w){map.closePopup();openNote(null,w.ll[Math.floor(w.ll.length/2)])}}
+  else if(a==='undo'){const n=undo.pop();if(n!=null){route=route.slice(0,n);redrawRoute()}}
+  else if(a==='reverse'){route=route.slice().reverse();undo=[];redrawRoute();if(route.length>1)calcElev();toast('Senso di marcia invertito')}
+  else if(a==='clear'){route=[];undo=[];redrawRoute()}
+  else if(a==='elev')calcElev();
+  else if(a==='saveroute'){const nm=($('#rname').value||'').trim()||'Giro del '+today();const rs=store.get('mtb.routes',[]);rs.unshift({id:'r'+Date.now(),name:nm,pts:route,date:today(),up:elev?Math.round(elev.up):null});store.set('mtb.routes',rs);toast('Giro salvato');renderPanel()}
+  else if(a==='gpxroute')download(fname(($('#rname').value||'giro'))+'.gpx',gpx($('#rname').value||'Giro',route.map(p=>[p[0],p[1],null,null])),'application/gpx+xml');
+  else if(a==='loadroute'){const r=store.get('mtb.routes',[]).find(x=>x.id===id);if(r){route=r.pts.slice();undo=[];redrawRoute();map.fitBounds(routeLine.getBounds(),{padding:[30,30]})}}
+  else if(a==='delroute'){store.set('mtb.routes',store.get('mtb.routes',[]).filter(x=>x.id!==id));renderPanel()}
+  else if(a==='startrec')startRec();
+  else if(a==='stoprec')stopRec();
+  else if(a==='importgpx'){fileMode='gpx';$('#fileIn').click()}
+  else if(a==='snaptr'){const t=tracks[i];if(t)snapTrack(t).then(()=>{saveTracks();computeRidden();openTrack(i);toast('Traccia riagganciata')})}
+  else if(a==='offnote'){map.closePopup();openNote(null,[+el.dataset.lat,+el.dataset.lng])}
+  else if(a==='showtr'){if(tracks[i])openTrack(i)}
+  else if(a==='mapTr'){if(tracks[i])showTrack(tracks[i])}
+  else if(a==='gpxtr'){const t=tracks[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
+  else if(a==='deltr'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}tracks.splice(i,1);saveTracks();computeRidden();shown.clearLayers();openPanel('rec')}
+  else if(a==='backtr')openPanel('rec');
+  else if(a==='newnote'){closePanel();setMode('note')}
+  else if(a==='gonote'){const n=notes.find(x=>x.id===id);if(n){map.setView([n.lat,n.lng],16);openNote(n.id)}}
+  else if(a==='savenote'){draftNote.st=$('#nst').value;draftNote.txt=$('#ntxt').value.trim();const k=notes.findIndex(n=>n.id===draftNote.id);if(k>=0)notes[k]=draftNote;else notes.push(draftNote);store.set('mtb.notes',notes);drawNotes();toast('Nota salvata');openPanel('notes')}
+  else if(a==='delnote'){notes=notes.filter(n=>n.id!==draftNote.id);store.set('mtb.notes',notes);drawNotes();openPanel('notes')}
+  else if(a==='backup')download('sentieri-mtb-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({notes,routes:store.get('mtb.routes',[]),tracks}),'application/json');
+  else if(a==='restore'){fileMode='json';$('#fileIn').click()}
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el){e.preventDefault();act(el.dataset.act,el)}});
 
-render();
-renderAllerta(); loadAllerta();
-renderValanghe(); loadValanghe();
-renderIncendi(); loadIncendi();
-if (!raw || raw.key !== locKey() || Date.now() - raw.ts > 30*60*1000) load();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
+/* ---------- AVVIO ---------- */
+redrawRoute();
+const draft=store.get('mtb.recDraft',null);
+if(draft&&draft.pts&&draft.pts.length>1){tracksReady.then(()=>{draft.name+=' (recuperata)';draft.end=draft.pts[draft.pts.length-1][3];tracks.unshift(draft);saveTracks()});try{localStorage.removeItem('mtb.recDraft')}catch(e){}toast('Ho recuperato un’uscita interrotta')}
+setTimeout(async()=>{if(auto)await loadTrails(false);loadParks()},600);
+setInterval(()=>{if(recording&&panel==='rec')renderPanel()},30000);
+tracksReady.then(async()=>{if(panel==='rec')renderPanel();computeRidden();
+  const old=tracks.filter(t=>!t.stats||!t.stats.ids);if(!old.length)return;
+  for(const t of old){try{await snapTrack(t)}catch(e){}}await saveTracks();computeRidden();setStatus('Uscite aggiornate con le statistiche')});
+}
 </script>
 </body>
 </html>

@@ -101,10 +101,11 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 <input type="file" id="fileIn" multiple accept=".gpx,.json,application/gpx+xml,application/json" hidden>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
+<script>/* rotazione della mappa: si carica solo se attivata in Altro (componente esterno) */
+try{if(localStorage.getItem('mtb.rotate')==='1')document.write('<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"><\/script>')}catch(e){}</script>
 <script>
 {
-const APP_VER='2026-12-04.1';
+const APP_VER='2026-12-04.2';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
@@ -116,8 +117,9 @@ const today=()=>new Date().toLocaleDateString('it-IT');
 
 /* ---------- MAPPA ---------- */
 const v0=store.get('mtb.view',[44.205,7.575,13]);
-const map=L.map('map',{zoomControl:false,rotate:true,bearing:0,touchRotate:true,rotateControl:false,shiftKeyRotate:true,pitchDrag:false,touchPitch:false}).setView([v0[0],v0[1]],v0[2]);
-const canRotate=typeof map.setBearing==='function';
+const ROT=typeof L.Map.prototype.setBearing==='function';
+const map=L.map('map',ROT?{zoomControl:false,rotate:true,bearing:0,touchRotate:true,rotateControl:false,shiftKeyRotate:true}:{zoomControl:false}).setView([v0[0],v0[1]],v0[2]);
+const canRotate=ROT;
 L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
 map.on('moveend',()=>{const c=map.getCenter();store.set('mtb.view',[c.lat,c.lng,map.getZoom()])});
 let lastZ=null;map.on('zoomend',()=>{if(lastZ!==map.getZoom()){lastZ=map.getZoom();if(typeof redrawArrows==='function')redrawArrows()}});
@@ -630,19 +632,24 @@ setTimeout(checkUpdate,3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 
 /* ---------- ORIENTAMENTO DELLA MAPPA ---------- */
-/* due dita per ruotare; il pulsante bussola: 1° tocco = la mappa segue la bussola del telefono, 2° tocco = nord in alto */
-let compassOn=false;
+/* due dita per ruotare; pulsante bussola: 1° tocco = la mappa segue la bussola, 2° tocco = nord in alto */
+let compassOn=false,lastHead=null,headT=0;
 function updNeedle(){const b=canRotate?map.getBearing():0;$('#needle').style.transform=`rotate(${-b}deg)`;$('#compBtn').classList.toggle('on',compassOn)}
+function onOrient(e){if(!compassOn)return;let h=e.webkitCompassHeading;if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;if(h==null)return;
+  const now=Date.now();if(now-headT<120)return;if(lastHead!=null&&Math.abs(((h-lastHead+540)%360)-180)<2)return;headT=now;lastHead=h;try{map.setBearing(h)}catch(err){}updNeedle()}
 if(canRotate){
   map.on('rotate',updNeedle);updNeedle();
+  window.addEventListener('deviceorientationabsolute',onOrient);window.addEventListener('deviceorientation',onOrient);
   $('#compBtn').onclick=async()=>{
-    if(compassOn){compassOn=false;try{map.compassBearing.disable()}catch(e){}map.setBearing(0);updNeedle();toast('Nord in alto');return}
-    if(Math.abs(map.getBearing())>1&&!compassOn&&$('#compBtn').dataset.next!=='compass'){map.setBearing(0);updNeedle();$('#compBtn').dataset.next='compass';toast('Nord in alto · tocca ancora per seguire la bussola');return}
-    $('#compBtn').dataset.next='';
+    if(compassOn){compassOn=false;lastHead=null;map.setBearing(0);updNeedle();toast('Nord in alto');return}
+    if(Math.abs(map.getBearing())>1){map.setBearing(0);updNeedle();toast('Nord in alto · tocca ancora per seguire la bussola');return}
     try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('Permesso bussola negato: abilitalo nelle impostazioni di Safari');return}}
-      map.compassBearing.enable();compassOn=true;updNeedle();toast('La mappa segue la bussola · tocca di nuovo per nord in alto');
+      compassOn=true;updNeedle();toast('La mappa segue la bussola · tocca di nuovo per nord in alto');
       if(lastPos){follow=true;onPos(lastPos)}else startWatch()}
     catch(e){toast('Bussola non disponibile su questo dispositivo')}};
+  /* controllo di sicurezza: se con la rotazione attiva la mappa non si carica, la spengo da solo */
+  let tl=0;BASE[baseKey].l.on('tileload',()=>tl++);
+  setTimeout(()=>{if(tl===0&&navigator.onLine){try{localStorage.setItem('mtb.rotate','0')}catch(e){}toast('La mappa orientabile non funziona su questo telefono: la disattivo');setTimeout(()=>location.reload(),2500)}},9000);
 }else $('#compBtn').classList.add('hide');
 
 /* ---------- PANNELLI ---------- */
@@ -758,6 +765,9 @@ function renderPanel(){
   }
   else if(panel==='more'){
     h=`<h3>Vai alla valle</h3><select id="valSel"><option value="">Scegli…</option>${VALLEYS.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('')}</select>
+    <h3>Mappa orientabile</h3>
+    <label class="chk"><input type="checkbox" id="rotChk" ${(()=>{try{return localStorage.getItem('mtb.rotate')==='1'}catch(e){return false}})()?'checked':''}> Ruota la mappa con due dita e con la bussola</label>
+    <p class="muted">Usa un componente aggiuntivo: l’app si ricarica quando la attivi o la spegni. Se la mappa non si vede, si spegne da sola.</p>
     <h3>Uso senza segnale</h3>
     <p class="muted">Prima di partire, con il Wi-Fi di casa: inquadra la zona del giro e scaricala. In montagna senza segnale vedrai mappa, sentieri e la tua posizione. Le zone che guardi online restano comunque salvate.</p>
     ${off.busy?`<p><b>Scarico… ${off.done}/${off.tot}</b>${off.fail?` (${off.fail} non riusciti)`:''}</p><div class="bar"><span style="width:${(off.done/Math.max(1,off.tot)*100).toFixed(1)}%;background:var(--ink)"></span></div><div class="row"><button class="btn" data-act="offstop">Interrompi</button></div>`
@@ -780,6 +790,7 @@ $('#body').addEventListener('change',e=>{const t=e.target;
   else if(t.id==='pFrom'){prop.from=t.value}
   else if(t.id==='pG'){prop.maxG=+t.value;store.set('mtb.propG',prop.maxG)}
   else if(t.id==='pPref'){prop.pref=t.value;store.set('mtb.propPref',prop.pref)}
+  else if(t.id==='rotChk'){try{localStorage.setItem('mtb.rotate',t.checked?'1':'0')}catch(e){}toast(t.checked?'Attivo la mappa orientabile…':'Spengo la mappa orientabile…');setTimeout(()=>location.reload(),700)}
   else if(t.id==='offZ'){off.zmax=+t.value;renderPanel()}
   else if(t.dataset.done){doneMode=t.dataset.done;store.set('mtb.doneMode',doneMode);refreshDone()}
   else if(t.dataset.g){const k=t.dataset.g;if(t.checked){gOn.push(k);groups[k].addTo(map)}else{gOn=gOn.filter(x=>x!==k);map.removeLayer(groups[k])}store.set('mtb.grades',gOn)}

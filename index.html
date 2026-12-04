@@ -29,7 +29,7 @@ html,body{margin:0;height:100%;height:100dvh;overflow:hidden;font:16px/1.45 Barl
 #compBtn.hide{display:none}
 #modechip{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom) - var(--gap,0px));background:var(--acc);color:#fff;border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);display:none;white-space:nowrap}
 #modechip button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:12px;margin-left:8px;padding:3px 10px;font:inherit}
-nav{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap,0px));z-index:1001;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+nav{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap,0px));z-index:1001;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 nav button{background:none;border:0;color:#cfe0d6;font:600 12px Barlow,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
 nav button svg{width:22px;height:22px}
 nav button.on{color:#fff;background:rgba(255,255,255,.08)}
@@ -96,6 +96,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
   <button data-p="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c6-1 2-9 10-10"/></svg>Giro</button>
   <button data-p="rec" id="recNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Uscite</button>
   <button data-p="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Note</button>
+  <button data-p="group"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.2c2.6.3 4.5 2.6 4.5 5.3"/></svg>Gruppo</button>
   <button data-p="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Altro</button>
 </nav>
 <input type="file" id="fileIn" multiple accept=".gpx,.json,application/gpx+xml,application/json" hidden>
@@ -105,7 +106,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 try{if(localStorage.getItem('mtb.rotate')!=='0')document.write('<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"><\/script>')}catch(e){}</script>
 <script>
 {
-const APP_VER='2026-12-04.6';
+const APP_VER='2026-12-04.7';
 const $=s=>document.querySelector(s);
 /* iPhone, app aperta dalla Home: a volte lo schermo utile risulta più corto e resta una fascia vuota in basso. La misuro e la compenso. */
 function fixGap(){try{const st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let g=0;
@@ -608,7 +609,7 @@ $('#fileIn').onchange=async e=>{const files=[...e.target.files];e.target.value='
       if(tracks.some(x=>x.start===t.start&&x.raw&&x.raw.length===t.raw.length)){toast('“'+t.name+'” è già tra le uscite');continue}
       setStatus(`Importo ${++n}/${files.length}: ${t.name}`,true);await snapTrack(t);tracks.push(t);last=t}
     catch(err){toast(f.name+': '+err.message)}}
-  tracks.sort((a,b)=>b.start-a.start);await saveTracks();computeRidden();
+  tracks.sort((a,b)=>b.start-a.start);await saveTracks();computeRidden();if(GG.autoShare)shareAllPending();
   if(last)openTrack(tracks.indexOf(last));else renderPanel();
 };
 
@@ -685,13 +686,259 @@ if(canRotate){
     catch(e){toast('Bussola non disponibile su questo dispositivo')}};
 }else $('#compBtn').onclick=()=>{try{localStorage.setItem('mtb.rotate','1')}catch(e){}toast('Attivo la mappa orientabile…');setTimeout(()=>location.reload(),700)};
 
+/* ---------- GRUPPO CON GLI AMICI (Firebase) ---------- */
+const FB_CFG={apiKey:"AIzaSyDhQPA9zKl6pPPCUXy4K-DkqML6L7G3dBs",authDomain:"sentieri-mtb.firebaseapp.com",projectId:"sentieri-mtb",storageBucket:"sentieri-mtb.firebasestorage.app",messagingSenderId:"937494651689",appId:"1:937494651689:web:9b29c72ca3b1d57045cd38"};
+const FBV='10.14.1';
+let fbAuth=null,fdb=null,fbLoading=null;
+const GR_={user:null,gid:store.get('mtb.gid',null),groups:[],rides:[],segs:[],reps:[],people:{},unsub:[],ready:false,err:null,
+  period:'year',tab:'board',seg:null,autoShare:store.get('mtb.autoShare',true),busy:false};
+const GG=GR_;
+const myName=()=>store.get('mtb.nick','')||(GG.user&&GG.user.displayName)||'Ciclista';
+const gref=()=>fdb.collection('groups').doc(GG.gid);
+const curGroup=()=>GG.groups.find(g=>g.id===GG.gid)||null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('rete'));document.head.appendChild(s)})}
+function fbInit(){
+  if(fbLoading)return fbLoading;
+  fbLoading=(async()=>{
+    const b='https://www.gstatic.com/firebasejs/'+FBV+'/';
+    await loadScript(b+'firebase-app-compat.js');
+    await Promise.all([loadScript(b+'firebase-auth-compat.js'),loadScript(b+'firebase-firestore-compat.js')]);
+    firebase.initializeApp(FB_CFG);fbAuth=firebase.auth();fdb=firebase.firestore();
+    try{await fbAuth.getRedirectResult()}catch(e){GG.err='Accesso non riuscito ('+(e.code||e.message)+')'}
+    fbAuth.onAuthStateChanged(u=>{GG.user=u;GG.ready=true;
+      if(u)afterLogin();else{stopListen();GG.groups=[];GG.rides=[];GG.segs=[];GG.reps=[];drawSegs();drawReps()}
+      renderGroupUI()});
+  })().catch(e=>{GG.err='Non riesco a collegarmi al gruppo: controlla la connessione e riapri l’app';fbLoading=null;renderGroupUI()});
+  return fbLoading;
+}
+function renderGroupUI(){if(panel==='group'||panel==='note'||panel==='plan'||panel==='track')renderPanel()}
+const onErr=e=>{GG.err=(e&&e.code==='permission-denied')?'Accesso negato dal database: hai pubblicato le regole di sicurezza?':'Errore del database: '+(e&&e.message);renderGroupUI()};
+
+async function login(){
+  if(!fbAuth){toast('Sto ancora collegando, riprova tra un attimo');fbInit();return}
+  const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+  try{await fbAuth.signInWithPopup(p)}
+  catch(e){
+    if(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request')return;
+    if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'){try{await fbAuth.signInWithRedirect(p)}catch(e2){toast('Accesso non riuscito: '+(e2.code||e2.message))}return}
+    toast('Accesso non riuscito: '+(e.code||e.message))}
+}
+async function afterLogin(){
+  const pj=store.get('mtb.pendingJoin',null);
+  if(pj){try{localStorage.removeItem('mtb.pendingJoin')}catch(e){}
+    try{await fdb.collection('groups').doc(pj.g).update({['members.'+GG.user.uid]:true,lastJoinCode:pj.k});GG.gid=pj.g;store.set('mtb.gid',pj.g);toast('Sei entrato nel gruppo!')}
+    catch(e){toast('Invito non valido: chiedi un link nuovo')}}
+  await loadGroups();
+}
+async function loadGroups(){
+  try{const q=await fdb.collection('groups').where('members.'+GG.user.uid,'==',true).get();
+    GG.groups=q.docs.map(d=>({id:d.id,...d.data()}));GG.err=null}
+  catch(e){onErr(e);return}
+  if(!GG.groups.some(g=>g.id===GG.gid))GG.gid=GG.groups[0]?GG.groups[0].id:null;
+  store.set('mtb.gid',GG.gid);if(GG.gid)listen();else stopListen();renderGroupUI();
+}
+function stopListen(){GG.unsub.forEach(f=>{try{f()}catch(e){}});GG.unsub=[]}
+function listen(){
+  stopListen();const g=gref();const y0=new Date(new Date().getFullYear(),0,1).getTime();
+  g.collection('people').doc(GG.user.uid).set({uid:GG.user.uid,name:myName(),photo:GG.user.photoURL||''},{merge:true}).catch(()=>{});
+  GG.unsub.push(g.collection('people').onSnapshot(s=>{GG.people={};s.forEach(d=>GG.people[d.id]=d.data());renderGroupUI()},onErr));
+  GG.unsub.push(g.collection('rides').where('start','>=',y0).onSnapshot(s=>{GG.rides=s.docs.map(d=>({id:d.id,...d.data()}));renderGroupUI()},onErr));
+  GG.unsub.push(g.collection('segments').onSnapshot(s=>{GG.segs=s.docs.map(d=>({id:d.id,...d.data()}));drawSegs();syncMySegTimes();renderGroupUI()},onErr));
+  GG.unsub.push(g.collection('reports').onSnapshot(s=>{GG.reps=s.docs.map(d=>({id:d.id,...d.data()}));drawReps();renderGroupUI()},onErr));
+  setTimeout(shareAllPending,2500);
+}
+function randCode(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')}
+async function createGroup(name){
+  GG.busy=true;renderGroupUI();
+  try{const ref=await fdb.collection('groups').add({name:name||'Amici MTB',owner:GG.user.uid,code:randCode(),members:{[GG.user.uid]:true},created:Date.now()});
+    GG.gid=ref.id;store.set('mtb.gid',GG.gid);await loadGroups();toast('Gruppo creato: ora invita gli amici')}
+  catch(e){onErr(e)}
+  GG.busy=false;renderGroupUI();
+}
+function inviteLink(){const g=curGroup();return g?location.origin+location.pathname+'?join='+encodeURIComponent(g.id)+'&k='+encodeURIComponent(g.code):''}
+async function leaveGroup(){
+  const g=curGroup();if(!g)return;
+  try{await gref().update({['members.'+GG.user.uid]:firebase.firestore.FieldValue.delete()});toast('Sei uscito dal gruppo');GG.gid=null;await loadGroups()}catch(e){onErr(e)}
+}
+
+/* --- geometria: semplificazione e privacy --- */
+function dp(pts,tol){
+  if(pts.length<3)return pts.slice();const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;
+  const kx=Math.cos(pts[0][0]*Math.PI/180)*111320,ky=110540;const st=[[0,pts.length-1]];
+  while(st.length){const [a,b]=st.pop();let md=0,mi=-1;const ax=pts[a][1]*kx,ay=pts[a][0]*ky,bx=pts[b][1]*kx,by=pts[b][0]*ky,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+    for(let i=a+1;i<b;i++){const px=pts[i][1]*kx-ax,py=pts[i][0]*ky-ay;let t=L2?(px*dx+py*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(px-dx*t,py-dy*t);if(d>md){md=d;mi=i}}
+    if(md>tol&&mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  return pts.filter((p,i)=>keep[i]);
+}
+function trimEnds(pts,m){if(wayLen(pts)<m*4)return pts;let a=0,d=0;while(a<pts.length-1&&d<m){d+=map.distance(pts[a],pts[a+1]);a++}
+  let b=pts.length-1;d=0;while(b>a&&d<m){d+=map.distance(pts[b-1],pts[b]);b--}return pts.slice(a,b+1)}
+const unflat=g=>{const o=[];for(let i=0;i+1<g.length;i+=2)o.push([g[i],g[i+1]]);return o};
+
+/* --- tempi sui segmenti (dal GPX con orari) --- */
+function sampleLine(S,step){const out=[S[0]];let acc=0;for(let i=1;i<S.length;i++){const d=map.distance(S[i-1],S[i]);let t=step-acc;
+  while(t<=d){const f=t/d;out.push([S[i-1][0]+(S[i][0]-S[i-1][0])*f,S[i-1][1]+(S[i][1]-S[i-1][1])*f]);t+=step}acc=(acc+d)%step}
+  out.push(S[S.length-1]);return out}
+function segTime(raw,S,L){
+  if(raw.length<2||!raw[0][3]||!raw[raw.length-1][3])return null;
+  const A=S[0],B=S[S.length-1];const samp=sampleLine(S,25);let best=null;
+  for(let i=0;i<raw.length;i++){if(map.distance(raw[i],A)>30)continue;
+    let acc=0;for(let k=i+1;k<raw.length;k++){acc+=map.distance(raw[k-1],raw[k]);if(acc>L*1.6+300)break;
+      if(map.distance(raw[k],B)<=30){
+        let ok=0;for(const q of samp){for(let j=i;j<=k;j++){if(map.distance(raw[j],q)<35){ok++;break}}}
+        if(ok/samp.length>=.85&&raw[k][3]&&raw[i][3]){const dt=(raw[k][3]-raw[i][3])/1000;if(dt>0&&(best==null||dt<best))best=dt}
+        break}}}
+  return best==null?null:Math.round(best);
+}
+function segTimesFor(raw,segs){const o={};for(const s of segs){const S=unflat(s.g);const t=segTime(raw,S,s.len||wayLen(S));if(t!=null)o[s.id]=t}return o}
+
+/* --- condivisione delle uscite --- */
+function rideDoc(t){
+  const raw=t.raw||t.pts;const st=t.stats||{};
+  let geo=dp(trimEnds(raw.map(p=>[p[0],p[1]]),300),6);if(geo.length>1500)geo=dp(geo,15);
+  return {uid:GG.user.uid,user:myName(),name:t.name||'Uscita',start:t.start,dist:Math.round(st.dist||t.dist||0),up:Math.round(st.up||0),dur:st.dur||0,
+    trail:Math.round(st.trail||0),ids:(st.ids||[]).slice(0,4000),g:geo.flat().map(v=>+v.toFixed(5)),
+    seg:segTimesFor(raw,GG.segs),segChecked:GG.segs.map(s=>s.id),shared:Date.now()};
+}
+async function shareTrack(t){
+  if(!GG.user||!GG.gid||!t.raw||!t.stats)return false;
+  const id=GG.user.uid+'_'+t.start;await gref().collection('rides').doc(id).set(rideDoc(t));
+  t.sharedIn=t.sharedIn||{};t.sharedIn[GG.gid]=id;await saveTracks();return true;
+}
+let sharing=false;
+async function shareAllPending(){
+  if(!GG.autoShare||sharing||!GG.user||!GG.gid)return;sharing=true;let n=0;
+  for(const t of tracks){if(t.sharedIn&&t.sharedIn[GG.gid])continue;if(!t.raw||!t.stats||!t.raw[0][3])continue;
+    try{if(await shareTrack(t))n++}catch(e){onErr(e);break}}
+  sharing=false;if(n)toast(n===1?'Uscita condivisa con il gruppo':n+' uscite condivise con il gruppo');renderGroupUI();
+}
+async function unshareTrack(t){const id=t&&t.sharedIn&&t.sharedIn[GG.gid];if(!id||!fdb)return;try{await gref().collection('rides').doc(id).delete()}catch(e){}}
+async function syncMySegTimes(){
+  if(!GG.user||!GG.segs.length)return;
+  for(const r of GG.rides){if(r.uid!==GG.user.uid)continue;const miss=GG.segs.filter(s=>!(r.segChecked||[]).includes(s.id));if(!miss.length)continue;
+    const t=tracks.find(x=>x.start===r.start);if(!t||!t.raw)continue;
+    const add=segTimesFor(t.raw,miss);
+    try{await gref().collection('rides').doc(r.id).update({seg:{...(r.seg||{}),...add},segChecked:[...(r.segChecked||[]),...miss.map(s=>s.id)]})}catch(e){}}
+}
+
+/* --- segmenti --- */
+const segLayer=L.layerGroup().addTo(map);
+function drawSegs(){segLayer.clearLayers();for(const s of GG.segs){const S=unflat(s.g);if(S.length<2)continue;
+  const sel=GG.seg===s.id;
+  L.polyline(S,{color:'#5f3dc4',weight:sel?9:6,opacity:sel?.85:.45,lineCap:'round'}).on('click',e=>{L.DomEvent.stop(e);openSeg(s.id)}).addTo(segLayer);
+  if(sel){addArrows(S,'#5f3dc4',segLayer,Math.max(120,(s.len||wayLen(S))/6));
+    L.circleMarker(S[0],{radius:8,color:'#fff',weight:2,fillColor:'#2b9348',fillOpacity:1}).addTo(segLayer);
+    L.circleMarker(S[S.length-1],{radius:8,color:'#fff',weight:2,fillColor:'#c92a2a',fillOpacity:1}).addTo(segLayer)}}}
+function openSeg(id){GG.seg=id;GG.tab='segs';drawSegs();const s=GG.segs.find(x=>x.id===id);if(s){const b=L.latLngBounds(unflat(s.g));if(b.isValid())map.fitBounds(b,{padding:[40,40]})}openPanel('group')}
+async function createSegment(name){
+  if(route.length<2)return;const len=routeLen();if(len<150){toast('Il segmento deve essere lungo almeno 150 m');return}
+  const g=dp(route,3).flat().map(v=>+v.toFixed(5));
+  try{const ref=await gref().collection('segments').add({uid:GG.user.uid,user:myName(),name:name||'Segmento',g,len:Math.round(len),created:Date.now()});
+    toast('Segmento creato: i tempi si calcolano dalle uscite di tutti');openSeg(ref.id)}catch(e){onErr(e)}
+}
+const tfmt=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+function segBoard(sid){const best={};for(const r of GG.rides){const t=r.seg&&r.seg[sid];if(t==null)continue;
+  if(!best[r.uid]||t<best[r.uid].t)best[r.uid]={uid:r.uid,t,start:r.start}}return Object.values(best).sort((a,b)=>a.t-b.t)}
+
+/* --- segnalazioni condivise --- */
+const repLayer=L.layerGroup().addTo(map);
+function drawReps(){repLayer.clearLayers();const mine=new Set(notes.map(n=>n.id));
+  for(const r of GG.reps){if(mine.has(r.id))continue;const c=(ST[r.st]||ST.check)[1];
+    L.circleMarker([r.lat,r.lng],{radius:9,color:'#16352a',weight:3,fillColor:c,fillOpacity:1})
+     .bindPopup(`<div class="pop"><h4>${esc((ST[r.st]||ST.check)[0])}</h4><div>${esc(r.txt||'')}</div><div class="muted" style="margin-top:4px">${esc(pname(r.uid,r.user))} · ${esc(r.date||'')}</div></div>`).addTo(repLayer)}}
+async function shareNote(n){if(!GG.user||!GG.gid)return;try{await gref().collection('reports').doc(n.id).set({uid:GG.user.uid,user:myName(),lat:n.lat,lng:n.lng,st:n.st,txt:n.txt||'',date:n.date,ts:Date.now()})}catch(e){onErr(e)}}
+async function unshareNote(id){if(!GG.user||!GG.gid)return;try{await gref().collection('reports').doc(id).delete()}catch(e){}}
+
+/* --- classifiche --- */
+const pname=(uid,fallback)=>(GG.people[uid]&&GG.people[uid].name)||fallback||'Ciclista';
+function boards(){
+  const now=new Date();const from=GG.period==='month'?new Date(now.getFullYear(),now.getMonth(),1).getTime():new Date(now.getFullYear(),0,1).getTime();
+  const per={};for(const r of GG.rides){if(r.start<from)continue;
+    const p=per[r.uid]||(per[r.uid]={uid:r.uid,name:pname(r.uid,r.user),km:0,up:0,n:0,h:0,ids:new Set()});
+    p.km+=(r.dist||0)/1000;p.up+=r.up||0;p.n++;p.h+=(r.dur||0)/3600e3;(r.ids||[]).forEach(x=>p.ids.add(x))}
+  return Object.values(per).map(p=>({...p,ex:p.ids.size}));
+}
+const MED=['#f2b705','#adb5bd','#c98a4b'];
+function boardHtml(title,list,key,fmt){
+  const rows=list.filter(p=>p[key]>0).sort((a,b)=>b[key]-a[key]).slice(0,10);
+  if(!rows.length)return '';
+  return `<h3>${title}</h3>`+rows.map((p,i)=>`<div class="item" style="${GG.user&&p.uid===GG.user.uid?'background:var(--soft);border-radius:10px;padding-inline:8px':''}"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;background:${MED[i]||'var(--soft)'};color:${i<3?'#fff':'var(--ink)'}">${i+1}</span><div class="t">${esc(p.name)}</div><b style="white-space:nowrap">${fmt(p[key])}</b></div>`).join('');
+}
+
+function groupPanelHtml(){
+  if(!navigator.onLine&&!GG.ready)return '<p class="muted">Il gruppo funziona solo con la connessione. Le tue uscite e note restano comunque sul telefono.</p>';
+  if(GG.err&&!GG.ready)return `<p class="muted">${esc(GG.err)}</p><button class="btn" data-act="fbretry">Riprova</button>`;
+  if(!GG.ready)return '<p class="muted">Collegamento al gruppo…</p>';
+  const err=GG.err?`<p style="color:#c92a2a;font-weight:600">${esc(GG.err)}</p>`:'';
+  if(!GG.user)return `${err}<p>Accedi per condividere le uscite con i tuoi amici, fare le classifiche e sfidarvi sui segmenti.</p>
+    ${store.get('mtb.pendingJoin',null)?'<p><b>Hai un invito a un gruppo:</b> accedi per entrare.</p>':''}
+    <button class="btn p" data-act="login" style="width:100%">Accedi con Google</button>
+    <p class="muted">Se l’accesso non si apre dall’app sulla schermata Home, prova ad aprire il sito in Safari e accedere da lì.</p>`;
+  if(!GG.gid)return `${err}<p>Ciao ${esc(myName())}! Non sei ancora in un gruppo.</p>
+    <h3>Crea un gruppo</h3><input type="text" id="gname" placeholder="Nome del gruppo, es. MTB Limone">
+    <div class="row"><button class="btn p" data-act="newgroup" ${GG.busy?'disabled':''}>Crea gruppo</button></div>
+    <p class="muted">Per entrare nel gruppo di un amico, apri il link d’invito che ti ha mandato.</p>
+    <div class="row"><button class="btn" data-act="logout">Esci dall’account</button></div>`;
+  const g=curGroup();const T=[['board','Classifiche'],['segs','Segmenti'],['feed','Bacheca'],['reps','Segnalazioni'],['set','Impostazioni']];
+  let h=err+(GG.groups.length>1?`<select id="gsel">${GG.groups.map(x=>`<option value="${esc(x.id)}" ${x.id===GG.gid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:`<p style="margin:0 0 6px"><b>${esc(g?g.name:'')}</b> · ${Object.keys(GG.people).length} membri</p>`)+
+    `<div class="row" style="flex-wrap:nowrap;overflow-x:auto;margin:8px -4px">${T.map(([k,l])=>`<button class="btn ${GG.tab===k?'p':''}" data-act="gtab" data-t="${k}" style="flex:none;min-height:38px;padding:6px 12px">${l}</button>`).join('')}</div>`;
+  if(GG.tab==='board'){
+    const b=boards();
+    h+=`<div class="row"><button class="btn ${GG.period==='year'?'p':''}" data-act="gper" data-t="year">Anno ${new Date().getFullYear()}</button><button class="btn ${GG.period==='month'?'p':''}" data-act="gper" data-t="month">Questo mese</button></div>`;
+    const bh=boardHtml('Chilometri',b,'km',v=>v.toFixed(v<100?1:0)+' km')+boardHtml('Dislivello',b,'up',v=>Math.round(v).toLocaleString('it-IT')+' m')+
+      boardHtml('Esploratore · sentieri diversi percorsi',b,'ex',v=>v)+boardHtml('Uscite',b,'n',v=>v)+boardHtml('Ore in sella',b,'h',v=>durFmt(v*3600e3));
+    h+=bh||'<p class="muted">Ancora nessuna uscita nel periodo. Importa le uscite del Garmin da “Uscite”: vengono condivise con il gruppo.</p>';
+  }
+  else if(GG.tab==='segs'){
+    const s=GG.seg&&GG.segs.find(x=>x.id===GG.seg);
+    if(s){const bd=segBoard(s.id);
+      h+=`<p style="margin:4px 0"><b>${esc(s.name)}</b></p><p class="muted" style="margin:0">${km(s.len)} · creato da ${esc(pname(s.uid,s.user))}</p>
+      <h3>Classifica del tratto</h3>`+(bd.length?bd.map((x,i)=>`<div class="item" style="${GG.user&&x.uid===GG.user.uid?'background:var(--soft);border-radius:10px;padding-inline:8px':''}"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;background:${MED[i]||'var(--soft)'};color:${i<3?'#fff':'var(--ink)'}">${i+1}</span><div class="t">${esc(pname(x.uid))}${i===0?' · record':''}<small>${new Date(x.start).toLocaleDateString('it-IT')} · ${(s.len/x.t*3.6).toFixed(1)} km/h</small></div><b>${tfmt(x.t)}</b></div>`).join(''):'<p class="muted">Nessuno l’ha ancora fatto. Il tempo arriva da solo quando qualcuno importa un’uscita del Garmin che passa di qui, nel senso delle frecce.</p>')+
+      `<div class="row"><button class="btn" data-act="segback">← Tutti i segmenti</button>${GG.user&&s.uid===GG.user.uid?`<button class="btn d" data-act="segdel" data-id="${esc(s.id)}">Elimina</button>`:''}</div>`;
+    }else{
+      h+=(GG.segs.length?GG.segs.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(s=>{const bd=segBoard(s.id);return `<div class="item" data-act="segopen" data-id="${esc(s.id)}" style="cursor:pointer"><span class="dot" style="background:#5f3dc4"></span><div class="t"><b>${esc(s.name)}</b><small>${km(s.len)}${bd[0]?` · record ${esc(pname(bd[0].uid))} ${tfmt(bd[0].t)}`:' · nessun tempo'}</small></div></div>`}).join(''):'<p class="muted">Nessun segmento.</p>')+
+      `<p class="muted">Per creare un segmento (una discesa, una salita): vai su <b>Giro</b>, traccia il tratto dall’inizio alla fine nel senso giusto, poi tocca <b>Crea segmento</b>. Lo vedono tutti e le classifiche si fanno da sole con le uscite del Garmin.</p>`;
+    }
+  }
+  else if(GG.tab==='feed'){
+    const rs=GG.rides.slice().sort((a,b)=>b.start-a.start).slice(0,30);
+    h+=rs.length?rs.map(r=>`<div class="item"><div class="t"><b>${esc(r.name)}</b><small>${esc(pname(r.uid,r.user))} · ${new Date(r.start).toLocaleDateString('it-IT',{day:'numeric',month:'short'})} · ${km(r.dist)} · +${r.up} m${r.dur?' · '+durFmt(r.dur):''}</small></div><button data-act="feedshow" data-id="${esc(r.id)}">Vedi</button></div>`).join('')
+      :'<p class="muted">Ancora nessuna uscita condivisa quest’anno.</p>';
+  }
+  else if(GG.tab==='reps'){
+    const rs=GG.reps.slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
+    h+=`<p class="muted" style="margin-top:0">Frane, alberi caduti, sentieri chiusi: crea una nota (“Note”) e lascia la spunta “Condividi con il gruppo”.</p>`+
+      (rs.length?rs.map(r=>`<div class="item"><span class="dot" style="background:${(ST[r.st]||ST.check)[1]}"></span><div class="t">${esc(r.txt||'(senza testo)')}<small>${esc((ST[r.st]||ST.check)[0])} · ${esc(pname(r.uid,r.user))} · ${esc(r.date||'')}</small></div><button data-act="repgo" data-id="${esc(r.id)}">Vai</button></div>`).join(''):'<p class="muted">Nessuna segnalazione.</p>');
+  }
+  else if(GG.tab==='set'){
+    h+=`<h3>Invita gli amici</h3><p class="muted" style="margin-top:0">Manda questo link: chi lo apre e accede con Google entra nel gruppo.</p>
+    <div class="row"><button class="btn p" data-act="ginvite">Condividi invito</button><button class="btn" data-act="gcopy">Copia link</button></div>
+    <h3>Il tuo nome nel gruppo</h3><input type="text" id="gnick" value="${esc(myName())}"><div class="row"><button class="btn" data-act="gnicksave">Salva nome</button></div>
+    <label class="chk"><input type="checkbox" id="gauto" ${GG.autoShare?'checked':''}> Condividi in automatico le uscite che importo</label>
+    <p class="muted">Per privacy l’inizio e la fine di ogni uscita (300 m) non vengono mostrati agli altri, così non si vede dove abitate.</p>
+    <h3>Altri gruppi</h3><input type="text" id="gname" placeholder="Nome nuovo gruppo"><div class="row"><button class="btn" data-act="newgroup">Crea un altro gruppo</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn d" data-act="gleave">Esci dal gruppo</button><button class="btn" data-act="logout">Esci dall’account</button></div>
+    <p class="muted">Collegato come ${esc(GG.user.email||'')}</p>`;
+  }
+  return h;
+}
+const feedLayer=L.layerGroup().addTo(map);
+function showFeedRide(id){const r=GG.rides.find(x=>x.id===id);if(!r)return;feedLayer.clearLayers();const P=unflat(r.g||[]);if(P.length<2)return;
+  L.polyline(P,{color:'#e64980',weight:5,opacity:.9}).bindPopup(`<div class="pop"><h4>${esc(r.name)}</h4><div>${esc(pname(r.uid,r.user))} · ${km(r.dist)} · +${r.up} m</div></div>`).addTo(feedLayer);
+  addArrows(P,'#e64980',feedLayer,Math.max(300,r.dist/12));map.fitBounds(L.latLngBounds(P),{padding:[30,30]});closePanel()}
+
+/* --- link d'invito nell'indirizzo --- */
+{try{const u=new URL(location.href);const j=u.searchParams.get('join'),k=u.searchParams.get('k');
+  if(j&&k){store.set('mtb.pendingJoin',{g:j,k});u.searchParams.delete('join');u.searchParams.delete('k');history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);setTimeout(()=>{openPanel('group');fbInit()},400)}}catch(e){}}
+setTimeout(()=>{if(navigator.onLine)fbInit()},1500);
+addEventListener('online',()=>fbInit());
+
 /* ---------- PANNELLI ---------- */
 let panel=null,mode=null;
 function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';return}
   $('#modetxt').textContent=m==='plan'?'Tocca la mappa o un sentiero per costruire il giro':'Tocca la mappa dove mettere la nota';c.style.display='block'}
 $('#modeoff').onclick=()=>setMode(null);
 map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode==='plan'){planClick(ll)}else if(mode==='note'){setMode(null);openNote(null,ll)}});
-const TITLES={trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',propose:'Giro proposto',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
+const TITLES={group:'Gruppo',trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',propose:'Giro proposto',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
 function openPanel(p){panel=p;if(p==='more')storageInfo();$('#sheet').hidden=false;$('#stitle').textContent=TITLES[p];document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderPanel()}
 function closePanel(){panel=null;$('#sheet').hidden=true;document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'))}
 $('#sclose').onclick=closePanel;
@@ -743,6 +990,7 @@ function renderPanel(){
     <div class="stats"><div><b>${km(L0)}</b><span>distanza</span></div><div><b>${elev?'+'+Math.round(elev.up)+' m':'–'}</b><span>salita</span></div><div><b>${elev?'−'+Math.round(elev.dn)+' m':'–'}</b><span>discesa</span></div></div>
     ${profileSvg()}
     <div class="row"><button class="btn" data-act="undo" ${undo.length?'':'disabled'}>Annulla</button><button class="btn" data-act="elev" ${route.length>1?'':'disabled'}>Calcola dislivello</button><button class="btn" data-act="reverse" ${route.length>1?'':'disabled'}>Inverti senso</button><button class="btn d" data-act="clear" ${route.length?'':'disabled'}>Svuota</button></div>
+    ${GG.user&&GG.gid?`<h3>Crea un segmento per il gruppo</h3><p class="muted" style="margin-top:0">Traccia solo il tratto (es. una discesa) nel senso giusto, dagli un nome e crealo: avrà la sua classifica dei tempi.</p><input type="text" id="segname" placeholder="Nome, es. Discesa del Colle di Tenda"><div class="row"><button class="btn" data-act="mkseg" ${route.length>1?'':'disabled'} style="border-color:#5f3dc4;color:#5f3dc4">Crea segmento</button></div>`:''}
     <h3>Salva il giro</h3><input type="text" id="rname" placeholder="Nome del giro, es. Anello forti del Tenda">
     <div class="row"><button class="btn p" data-act="saveroute" ${route.length>1?'':'disabled'}>Salva</button><button class="btn" data-act="gpxroute" ${route.length>1?'':'disabled'}>Esporta GPX</button></div>
     <h3>Giri salvati</h3>`+(store.get('mtb.routes',[]).map(r=>`<div class="item"><div class="t">${esc(r.name)}<small>${km(wayLen(r.pts))}${r.up?' · +'+r.up+' m':''} · ${esc(r.date)}</small></div><button data-act="loadroute" data-id="${esc(r.id)}">Apri</button><button data-act="delroute" data-id="${esc(r.id)}">Elimina</button></div>`).join('')||'<p class="muted">Nessun giro salvato.</p>');
@@ -772,6 +1020,7 @@ function renderPanel(){
         if(gk.length)h+=`<h3>Difficoltà dei sentieri</h3>`+gk.map(k=>bar(GR[k][0],st.grades[k],st.trail,GR[k][1])).join('');
         if(st.named.length)h+=`<h3>Sentieri percorsi</h3>`+st.named.map(([n,g,m])=>`<div class="item"><span class="dot" style="background:${(GR[g]||GR.na)[1]}"></span><div class="t">${esc(n)}<small>${esc((GR[g]||GR.na)[0])} · ${km(m)}</small></div></div>`).join('');
         h+=`<p class="muted">Dislivello calcolato dall’altimetro del GPS. In rosso tratteggiato sulla mappa i pezzi fuori da ogni sentiero conosciuto.</p>`}
+      if(GG.user&&GG.gid)h+=t.sharedIn&&t.sharedIn[GG.gid]?`<p class="muted">Condivisa con il gruppo.</p>`:(t.raw&&t.raw[0]&&t.raw[0][3]?`<div class="row"><button class="btn a" data-act="sharetr" data-i="${curTr}">Condividi con il gruppo</button></div>`:`<p class="muted">Senza orari GPS: non si può condividere.</p>`);
       h+=`<div class="row"><button class="btn p" data-act="mapTr" data-i="${curTr}">Vedi sulla mappa</button><button class="btn" data-act="snaptr" data-i="${curTr}">Riaggancia</button><button class="btn" data-act="gpxtr" data-i="${curTr}">GPX</button><button class="btn d" data-act="deltr" data-i="${curTr}">Elimina</button></div>
       <div class="row"><button class="btn" data-act="backtr">← Tutte le uscite</button></div>`}
   }
@@ -780,10 +1029,12 @@ function renderPanel(){
     <div class="row">${Object.values(ST).map(([n,c])=>`<span class="row" style="margin:0 8px 0 0"><span class="dot" style="background:${c}"></span><span class="muted">${n}</span></span>`).join('')}</div>`+
     (notes.slice().reverse().map(n=>`<div class="item"><span class="dot" style="background:${(ST[n.st]||ST.check)[1]}"></span><div class="t">${esc(n.txt||'(senza testo)')}<small>${esc((ST[n.st]||ST.check)[0])} · ${esc(n.date)}</small></div><button data-act="gonote" data-id="${esc(n.id)}">Vai</button></div>`).join('')||'<p class="muted">Nessuna nota. Segna frane, sentieri chiusi, passaggi belli o tracce trovate sulle mappe vecchie.</p>');
   }
+  else if(panel==='group'){h=groupPanelHtml()}
   else if(panel==='note'&&draftNote){
     h=`<label class="muted">Stato</label><select id="nst">${Object.entries(ST).map(([k,[n]])=>`<option value="${k}" ${k===draftNote.st?'selected':''}>${n}</option>`).join('')}</select>
     <label class="muted" style="display:block;margin-top:10px">Nota</label><textarea id="ntxt" placeholder="Es. mulattiera sulla carta del 1880, da verificare se esiste ancora"></textarea>
     <p class="muted">${draftNote.lat.toFixed(5)}, ${draftNote.lng.toFixed(5)} · ${esc(draftNote.date)}</p>
+    ${GG.user&&GG.gid?`<label class="chk"><input type="checkbox" id="nshare" ${notes.some(n=>n.id===draftNote.id)&&!GG.reps.some(r=>r.id===draftNote.id)?'':'checked'}> Condividi con il gruppo (la vedono gli amici)</label>`:''}
     <div class="row"><button class="btn p" data-act="savenote">Salva nota</button>${notes.some(n=>n.id===draftNote.id)?'<button class="btn d" data-act="delnote">Elimina</button>':''}</div>`;
   }
   else if(panel==='propose'){
@@ -825,6 +1076,8 @@ $('#body').addEventListener('change',e=>{const t=e.target;
   else if(t.id==='pPref'){prop.pref=t.value;store.set('mtb.propPref',prop.pref)}
   else if(t.id==='rotChk'){try{localStorage.setItem('mtb.rotate',t.checked?'1':'0')}catch(e){}toast(t.checked?'Attivo la mappa orientabile…':'Spengo la mappa orientabile…');setTimeout(()=>location.reload(),700)}
   else if(t.id==='offZ'){off.zmax=+t.value;renderPanel()}
+  else if(t.id==='gsel'){GG.gid=t.value;store.set('mtb.gid',GG.gid);GG.seg=null;listen();renderPanel()}
+  else if(t.id==='gauto'){GG.autoShare=t.checked;store.set('mtb.autoShare',GG.autoShare);if(GG.autoShare)shareAllPending()}
   else if(t.dataset.done){doneMode=t.dataset.done;store.set('mtb.doneMode',doneMode);refreshDone()}
   else if(t.dataset.g){const k=t.dataset.g;if(t.checked)gOn.push(k);else gOn=gOn.filter(x=>x!==k);store.set('mtb.grades',gOn);applyZoom()}
   else if(t.dataset.b){map.removeLayer(BASE[baseKey].l);baseKey=t.dataset.b;BASE[baseKey].l.addTo(map).bringToBack();store.set('mtb.base',baseKey)}
@@ -839,6 +1092,23 @@ if(e.target.id==='opR'){histOp=+e.target.value;store.set('mtb.histop',histOp);hi
 function act(a,el){
   const id=el.dataset.id,i=+el.dataset.i;
   if(a==='load')loadTrails(true);
+  else if(a==='login')login();
+  else if(a==='logout'){fbAuth&&fbAuth.signOut();GG.gid=null}
+  else if(a==='fbretry'){GG.err=null;fbInit();renderPanel()}
+  else if(a==='newgroup'){const n=($('#gname')&&$('#gname').value||'').trim();createGroup(n)}
+  else if(a==='gtab'){GG.tab=el.dataset.t;if(GG.tab!=='segs'){GG.seg=null;drawSegs()}GG.err=null;renderPanel()}
+  else if(a==='gper'){GG.period=el.dataset.t;renderPanel()}
+  else if(a==='segopen')openSeg(id);
+  else if(a==='segback'){GG.seg=null;drawSegs();renderPanel()}
+  else if(a==='segdel'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}gref().collection('segments').doc(id).delete().catch(onErr);GG.seg=null;renderPanel()}
+  else if(a==='feedshow')showFeedRide(id);
+  else if(a==='repgo'){const r=GG.reps.find(x=>x.id===id);if(r){map.setView([r.lat,r.lng],16);closePanel()}}
+  else if(a==='ginvite'){const l=inviteLink();if(navigator.share)navigator.share({title:'Sentieri MTB',text:'Entra nel nostro gruppo MTB',url:l}).catch(()=>{});else{navigator.clipboard&&navigator.clipboard.writeText(l);toast('Link copiato')}}
+  else if(a==='gcopy'){const l=inviteLink();(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Link copiato: incollalo in WhatsApp')).catch(()=>prompt('Copia il link',l))}
+  else if(a==='gnicksave'){const v=($('#gnick').value||'').trim().slice(0,30);store.set('mtb.nick',v);if(GG.user&&GG.gid)gref().collection('people').doc(GG.user.uid).set({uid:GG.user.uid,name:myName()},{merge:true}).catch(onErr);toast('Nome salvato')}
+  else if(a==='gleave'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: esci dal gruppo';return}leaveGroup()}
+  else if(a==='mkseg'){createSegment((($('#segname')||{}).value||'').trim())}
+  else if(a==='sharetr'){const t=tracks[i];if(t)shareTrack(t).then(ok=>{toast(ok?'Uscita condivisa':'Non condivisibile');renderPanel()}).catch(onErr)}
   else if(a==='offdl'){if(!off.busy)downloadOffline()}
   else if(a==='offstop'){off.stop=true}
   else if(a==='offclear'){clearOffline()}
@@ -872,12 +1142,12 @@ function act(a,el){
   else if(a==='showtr'){if(tracks[i])openTrack(i)}
   else if(a==='mapTr'){if(tracks[i])showTrack(tracks[i])}
   else if(a==='gpxtr'){const t=tracks[i];if(t)download(fname(t.name)+'.gpx',gpx(t.name,t.pts),'application/gpx+xml')}
-  else if(a==='deltr'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}tracks.splice(i,1);saveTracks();computeRidden();shown.clearLayers();openPanel('rec')}
+  else if(a==='deltr'){if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Conferma: elimina';return}unshareTrack(tracks[i]);tracks.splice(i,1);saveTracks();computeRidden();shown.clearLayers();openPanel('rec')}
   else if(a==='backtr')openPanel('rec');
   else if(a==='newnote'){closePanel();setMode('note')}
   else if(a==='gonote'){const n=notes.find(x=>x.id===id);if(n){map.setView([n.lat,n.lng],16);openNote(n.id)}}
-  else if(a==='savenote'){draftNote.st=$('#nst').value;draftNote.txt=$('#ntxt').value.trim();const k=notes.findIndex(n=>n.id===draftNote.id);if(k>=0)notes[k]=draftNote;else notes.push(draftNote);store.set('mtb.notes',notes);drawNotes();toast('Nota salvata');openPanel('notes')}
-  else if(a==='delnote'){notes=notes.filter(n=>n.id!==draftNote.id);store.set('mtb.notes',notes);drawNotes();openPanel('notes')}
+  else if(a==='savenote'){draftNote.st=$('#nst').value;draftNote.txt=$('#ntxt').value.trim();const k=notes.findIndex(n=>n.id===draftNote.id);if(k>=0)notes[k]=draftNote;else notes.push(draftNote);store.set('mtb.notes',notes);drawNotes();{const c=$('#nshare');if(c){if(c.checked)shareNote(draftNote);else unshareNote(draftNote.id)}}drawReps();toast('Nota salvata');openPanel('notes')}
+  else if(a==='delnote'){unshareNote(draftNote.id);notes=notes.filter(n=>n.id!==draftNote.id);store.set('mtb.notes',notes);drawNotes();openPanel('notes')}
   else if(a==='backup')download('sentieri-mtb-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({notes,routes:store.get('mtb.routes',[]),tracks}),'application/json');
   else if(a==='restore'){fileMode='json';$('#fileIn').click()}
 }

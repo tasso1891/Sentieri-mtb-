@@ -105,7 +105,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 try{if(localStorage.getItem('mtb.rotate')==='1')document.write('<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"><\/script>')}catch(e){}</script>
 <script>
 {
-const APP_VER='2026-12-04.2';
+const APP_VER='2026-12-04.3';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},
@@ -631,6 +631,17 @@ async function checkUpdate(){
 setTimeout(checkUpdate,3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 
+/* ---------- RISERVA: se il server della cartina non risponde, passo a un'altra cartina ---------- */
+const FALLBACK=['topo','cyclo','osm','sat'];
+function watchBase(){
+  const k=baseKey,l=BASE[k].l;let ok=0;const onL=()=>ok++;l.on('tileload',onL);
+  setTimeout(()=>{l.off&&l.off('tileload',onL);if(ok||!navigator.onLine||baseKey!==k)return;
+    const nx=FALLBACK[(FALLBACK.indexOf(k)+1)%FALLBACK.length];
+    map.removeLayer(l);baseKey=nx;BASE[nx].l.addTo(map);try{BASE[nx].l.bringToBack()}catch(e){}
+    toast(`La cartina “${BASE[k].n}” non risponde: uso “${BASE[nx].n}”`);if(panel==='maps')renderPanel();watchBase()},8000);
+}
+watchBase();
+
 /* ---------- ORIENTAMENTO DELLA MAPPA ---------- */
 /* due dita per ruotare; pulsante bussola: 1° tocco = la mappa segue la bussola, 2° tocco = nord in alto */
 let compassOn=false,lastHead=null,headT=0;
@@ -647,9 +658,6 @@ if(canRotate){
       compassOn=true;updNeedle();toast('La mappa segue la bussola · tocca di nuovo per nord in alto');
       if(lastPos){follow=true;onPos(lastPos)}else startWatch()}
     catch(e){toast('Bussola non disponibile su questo dispositivo')}};
-  /* controllo di sicurezza: se con la rotazione attiva la mappa non si carica, la spengo da solo */
-  let tl=0;BASE[baseKey].l.on('tileload',()=>tl++);
-  setTimeout(()=>{if(tl===0&&navigator.onLine){try{localStorage.setItem('mtb.rotate','0')}catch(e){}toast('La mappa orientabile non funziona su questo telefono: la disattivo');setTimeout(()=>location.reload(),2500)}},9000);
 }else $('#compBtn').classList.add('hide');
 
 /* ---------- PANNELLI ---------- */
@@ -767,7 +775,7 @@ function renderPanel(){
     h=`<h3>Vai alla valle</h3><select id="valSel"><option value="">Scegli…</option>${VALLEYS.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('')}</select>
     <h3>Mappa orientabile</h3>
     <label class="chk"><input type="checkbox" id="rotChk" ${(()=>{try{return localStorage.getItem('mtb.rotate')==='1'}catch(e){return false}})()?'checked':''}> Ruota la mappa con due dita e con la bussola</label>
-    <p class="muted">Usa un componente aggiuntivo: l’app si ricarica quando la attivi o la spegni. Se la mappa non si vede, si spegne da sola.</p>
+    <p class="muted">Usa un componente aggiuntivo: l’app si ricarica quando la attivi o la spegni. </p>
     <h3>Uso senza segnale</h3>
     <p class="muted">Prima di partire, con il Wi-Fi di casa: inquadra la zona del giro e scaricala. In montagna senza segnale vedrai mappa, sentieri e la tua posizione. Le zone che guardi online restano comunque salvate.</p>
     ${off.busy?`<p><b>Scarico… ${off.done}/${off.tot}</b>${off.fail?` (${off.fail} non riusciti)`:''}</p><div class="bar"><span style="width:${(off.done/Math.max(1,off.tot)*100).toFixed(1)}%;background:var(--ink)"></span></div><div class="row"><button class="btn" data-act="offstop">Interrompi</button></div>`

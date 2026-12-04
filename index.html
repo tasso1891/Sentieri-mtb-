@@ -105,7 +105,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 try{if(localStorage.getItem('mtb.rotate')!=='0')document.write('<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"><\/script>')}catch(e){}</script>
 <script>
 {
-const APP_VER='2026-12-04.5';
+const APP_VER='2026-12-04.6';
 const $=s=>document.querySelector(s);
 /* iPhone, app aperta dalla Home: a volte lo schermo utile risulta più corto e resta una fascia vuota in basso. La misuro e la compenso. */
 function fixGap(){try{const st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let g=0;
@@ -186,7 +186,19 @@ async function cachePut(k,el){const db=await idb;if(!db)return;try{db.transactio
 const GR={0:['S0 · facile','#2b9348'],1:['S1 · media','#1971c2'],2:['S2 · impegnativa','#e8590c'],3:['S3 · difficile','#c92a2a'],4:['S4–S5 · estrema','#212529'],na:['Sentiero senza grado MTB','#666'],track:['Carrareccia / strada militare','#8a5a2b']};
 const groups={};Object.keys(GR).forEach(k=>groups[k]=L.layerGroup());
 let gOn=store.get('mtb.grades',Object.keys(GR));
-gOn.forEach(k=>groups[k]&&groups[k].addTo(map));
+/* stile dei sentieri in base allo zoom: da lontano solo quelli con grado MTB e più sottili, da vicino tutti */
+let ridden=new Set();let doneMode=store.get('mtb.doneMode','show');
+const isGraded=k=>k!=='na'&&k!=='track';
+const MINZ={graded:12,other:13};
+function wStyle(o){const z=map.getZoom(),gr=isGraded(o.g);
+  const weight=gr?(z>=15?5:z>=14?4.5:z>=13?3.5:2.5):(z>=15?3.5:z>=14?3:2);
+  return {weight,opacity:doneMode==='todo'&&ridden.has(o.w.id)?.12:(gr?.9:.75)}}
+function applyZoom(){const z=map.getZoom();
+  Object.keys(GR).forEach(k=>{const vis=gOn.includes(k)&&z>=(isGraded(k)?MINZ.graded:MINZ.other);
+    if(vis&&!map.hasLayer(groups[k]))groups[k].addTo(map);else if(!vis&&map.hasLayer(groups[k]))map.removeLayer(groups[k])});
+  for(const o of ways.values())if(o.pl)o.pl.setStyle(wStyle(o));
+  if(typeof refreshDone==='function'&&ridden.size)refreshDone()}
+map.on('zoomend',applyZoom);
 const seen=new Set();const ways=new Map();const loadedB=[];
 let auto=store.get('mtb.auto',true);
 function gradeOf(t){const s=t['mtb:scale'];if(s!=null&&s!==''){const n=parseInt(String(s),10);if(!isNaN(n))return n>=4?'4':String(n)}return t.highway==='track'?'track':'na'}
@@ -196,9 +208,9 @@ function drawWay(w){
   const ll=w.geometry.map(p=>[p.lat,p.lon]);
   if(ROAD.test((w.tags||{}).highway)&&(w.tags||{})['mtb:scale']==null){ways.set(w.id,{w,ll,road:true});return 0}
   const g=gradeOf(w.tags||{});
-  const pl=L.polyline(ll,{color:GR[g][1],weight:g==='na'||g==='track'?3:4.5,opacity:.9,dashArray:g==='na'?'6 6':null});
+  const o0={w,g};const pl=L.polyline(ll,Object.assign({color:GR[g][1],dashArray:g==='na'?'6 6':null},wStyle(o0)));
   pl.on('click',e=>{L.DomEvent.stop(e);if(mode==='plan'){planClick([e.latlng.lat,e.latlng.lng]);return}pl.bindPopup(wayPopup(w,ll),{maxWidth:280}).openPopup(e.latlng)});
-  pl.addTo(groups[g]);ways.set(w.id,{w,ll,pl});return 1;
+  pl.addTo(groups[g]);ways.set(w.id,{w,ll,pl,g});return 1;
 }
 const LBL={highway:'Tipo',sac_scale:'Scala CAI/SAC',surface:'Fondo',tracktype:'Tipo carrareccia',smoothness:'Scorrevolezza',incline:'Pendenza',trail_visibility:'Visibilità traccia','mtb:scale:uphill':'Salita MTB',ref:'Numero',operator:'Gestore'};
 function wayPopup(w,ll){
@@ -252,12 +264,13 @@ async function loadTiles0(keys){
   return ok===total;
 }
 async function loadTrails(force,area){
-  if(!area&&map.getZoom()<11){if(force)toast('Avvicinati un po’ per caricare i sentieri');return false}
+  if(!area&&map.getZoom()<12){if(force)toast('Avvicinati un po’ per caricare i sentieri');return false}
   const keys=tilesIn(area||map.getBounds());
   if(keys.length>70){if(force)toast('Zona troppo grande: avvicinati un po’');return false}
   return loadTiles(keys);
 }
-let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=11)mt=setTimeout(()=>loadTrails(false),900)});
+map.on('zoomend',()=>{const z=map.getZoom();if(z<12&&ways.size)setStatus('Avvicinati per vedere i sentieri');else if(z===12)setStatus('Sentieri con grado MTB · avvicinati per vederli tutti');else{const t=$('#status').textContent;if(t.startsWith('Avvicinati')||t.startsWith('Sentieri con grado'))setStatus(`${[...ways.values()].filter(o=>!o.road).length} sentieri sulla mappa`)}});
+let mt;map.on('moveend',()=>{clearTimeout(mt);if(auto&&map.getZoom()>=12)mt=setTimeout(()=>loadTrails(false),900)});
 
 /* ---------- PARCHI ---------- */
 const parks=L.layerGroup();const parkSeen=new Set();let parksOn=store.get('mtb.parks',true);if(parksOn)parks.addTo(map);
@@ -319,13 +332,13 @@ async function stopRec(){
 
 /* ---------- SENTIERI GIÀ FATTI ---------- */
 try{map.createPane('done').style.zIndex=395}catch(e){}
-const doneLayer=L.layerGroup().addTo(map);let ridden=new Set();let doneMode=store.get('mtb.doneMode','show');
+const doneLayer=L.layerGroup().addTo(map);
 function computeRidden(){ridden=new Set();tracks.forEach(t=>((t.stats&&t.stats.ids)||[]).forEach(id=>ridden.add(id)));refreshDone()}
 function refreshDone(){
   doneLayer.clearLayers();
   for(const [id,o] of ways){if(!o.pl)continue;const did=ridden.has(id);
-    o.pl.setStyle({opacity:doneMode==='todo'&&did?.12:.9});
-    if(did&&doneMode==='show')L.polyline(o.ll,{pane:'done',color:'#ffd43b',weight:12,opacity:.8,interactive:false}).addTo(doneLayer)}
+    o.pl.setStyle(wStyle(o));
+    if(did&&doneMode==='show'&&map.hasLayer(groups[o.g]))L.polyline(o.ll,{pane:'done',color:'#ffd43b',weight:wStyle(o).weight+7,opacity:.8,interactive:false}).addTo(doneLayer)}
 }
 function riddenKm(){let m=0,n=0;for(const id of ridden){const o=ways.get(id);if(o&&!o.road){m+=wayLen(o.ll);n++}}return {m,n}}
 
@@ -813,7 +826,7 @@ $('#body').addEventListener('change',e=>{const t=e.target;
   else if(t.id==='rotChk'){try{localStorage.setItem('mtb.rotate',t.checked?'1':'0')}catch(e){}toast(t.checked?'Attivo la mappa orientabile…':'Spengo la mappa orientabile…');setTimeout(()=>location.reload(),700)}
   else if(t.id==='offZ'){off.zmax=+t.value;renderPanel()}
   else if(t.dataset.done){doneMode=t.dataset.done;store.set('mtb.doneMode',doneMode);refreshDone()}
-  else if(t.dataset.g){const k=t.dataset.g;if(t.checked){gOn.push(k);groups[k].addTo(map)}else{gOn=gOn.filter(x=>x!==k);map.removeLayer(groups[k])}store.set('mtb.grades',gOn)}
+  else if(t.dataset.g){const k=t.dataset.g;if(t.checked)gOn.push(k);else gOn=gOn.filter(x=>x!==k);store.set('mtb.grades',gOn);applyZoom()}
   else if(t.dataset.b){map.removeLayer(BASE[baseKey].l);baseKey=t.dataset.b;BASE[baseKey].l.addTo(map).bringToBack();store.set('mtb.base',baseKey)}
   else if(t.dataset.h){const k=t.dataset.h;if(t.checked){histOn.push(k);HIST[k].l.setOpacity(k==='wm'?1:histOp).addTo(map)}else{histOn=histOn.filter(x=>x!==k);map.removeLayer(HIST[k].l)}store.set('mtb.hist',histOn);renderPanel()}
   else if(t.id==='alignSel'){alignKey=t.value;renderPanel()}

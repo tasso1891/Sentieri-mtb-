@@ -27,8 +27,11 @@ html,body{margin:0;height:100%;height:100dvh;overflow:hidden;font:16px/1.45 Barl
 #compBtn svg{width:28px;height:28px;transition:transform .15s}
 #compBtn.on{background:var(--ink)}#compBtn.on #needle path:last-child{fill:#fff;opacity:.8}
 #compBtn.hide{display:none}
-#modechip{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom) - var(--gap,0px));background:var(--acc);color:#fff;border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);display:none;white-space:nowrap}
-#modechip button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:12px;margin-left:8px;padding:3px 10px;font:inherit}
+#modechip{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom) - var(--gap,0px));background:var(--acc);color:#fff;border-radius:24px;padding:6px 6px 6px 14px;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:none;white-space:nowrap;max-width:calc(100vw - 16px)}
+#modechip.on{display:flex;align-items:center;gap:6px}
+#modetxt{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#modechip button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:18px;min-height:40px;min-width:44px;padding:0 12px;font:inherit;flex:none}
+#modechip button:disabled{opacity:.4}
 nav{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap,0px));z-index:1001;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 nav button{background:none;border:0;color:#cfe0d6;font:600 12px Barlow,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
 nav button svg{width:22px;height:22px}
@@ -87,7 +90,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
   <button class="round" id="locBtn" aria-label="La mia posizione"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="round" id="compBtn" aria-label="Orientamento della mappa"><svg id="needle" viewBox="0 0 24 24"><path d="M12 2 L16 12 L8 12 Z" fill="#c92a2a"/><path d="M12 22 L16 12 L8 12 Z" fill="#16352a" opacity=".55"/><circle cx="12" cy="12" r="1.6" fill="#fff"/></svg></button>
 </div>
-<div id="modechip"><span id="modetxt"></span><button id="modeoff">Fine</button></div>
+<div id="modechip"><span id="modetxt"></span><button id="mUndo" data-act="undo" aria-label="Annulla l’ultimo punto">↶</button><button id="mRedo" data-act="redo" aria-label="Rifai">↷</button><button id="modeoff">Fine</button></div>
 <section id="sheet" hidden><header><h2 id="stitle"></h2><button class="x" id="sclose" aria-label="Chiudi">×</button></header><div id="body"></div></section>
 <div id="toast"></div>
 <nav>
@@ -106,7 +109,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 try{if(localStorage.getItem('mtb.rotate')!=='0')document.write('<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"><\/script>')}catch(e){}</script>
 <script>
 {
-const APP_VER='2026-12-04.8';
+const APP_VER='2026-12-05.1';
 const $=s=>document.querySelector(s);
 /* iPhone, app aperta dalla Home: a volte lo schermo utile risulta più corto e resta una fascia vuota in basso. La misuro e la compenso. */
 function fixGap(){try{const st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let g=0;
@@ -204,7 +207,7 @@ const seen=new Set();const ways=new Map();const loadedB=[];
 let auto=store.get('mtb.auto',true);
 function gradeOf(t){const s=t['mtb:scale'];if(s!=null&&s!==''){const n=parseInt(String(s),10);if(!isNaN(n))return n>=4?'4':String(n)}return t.highway==='track'?'track':'na'}
 function wayLen(ll){let d=0;for(let i=1;i<ll.length;i++)d+=map.distance(ll[i-1],ll[i]);return d}
-const ROAD=/^(secondary|tertiary|unclassified|residential|service|living_street)$/;
+const ROAD=/^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|road|service)$/;
 function drawWay(w){
   const ll=w.geometry.map(p=>[p.lat,p.lon]);
   if(ROAD.test((w.tags||{}).highway)&&(w.tags||{})['mtb:scale']==null){ways.set(w.id,{w,ll,road:true});return 0}
@@ -242,7 +245,7 @@ async function localTile(k){
 function loadTile(k){
   if(tLoaded.has(k))return Promise.resolve(true);if(tPending.has(k))return tPending.get(k);
   const [x,y]=k.split('_').map(Number);const bb=[y*TS,x*TS,(y+1)*TS,(x+1)*TS].map(n=>n.toFixed(4)).join(',');
-  const q=`[out:json][timeout:25];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(secondary|tertiary|unclassified|residential|living_street)$"](${bb}););out tags geom qt;`;
+  const q=`[out:json][timeout:25];(way["highway"~"^(path|track|bridleway|cycleway)$"](${bb});way["highway"="footway"]["mtb:scale"](${bb});way["highway"~"^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|road)$"](${bb}););out tags geom qt;`;
   const pr=(async()=>{let el=await localTile(k);if(el)return el;el=await cacheGet(k);if(!el){el=(await overpass(q)).elements;cachePut(k,el)}return el})().then(el=>{for(const w of el){if(seen.has(w.id)||!w.geometry)continue;seen.add(w.id);drawWay(w)}tLoaded.add(k);return true})
     .catch(e=>{lastErr=e.message;return false}).finally(()=>tPending.delete(k));
   tPending.set(k,pr);return pr;
@@ -382,15 +385,15 @@ function shortest(sa,sb,pen){
   return {path,edges,len,road,reused,rf};
 }
 async function planClick(ll){
-  if(!snapPlan){undo.push(route.length);route.push(ll);redrawRoute();return}
+  if(!snapPlan){pushUndo();route.push(ll);redrawRoute();return}
   const last=route[route.length-1];
   const area=last?L.latLngBounds([last,ll]).pad(.3):L.latLng(ll).toBounds(1500);
   if(!inLoaded(area)){setStatus('Carico i sentieri della zona…',true);await loadTrails(true,area);
-    if(!inLoaded(area)){undo.push(route.length);route.push(ll);redrawRoute();toast('Sentieri non disponibili ora: tratto in linea dritta');return}}
+    if(!inLoaded(area)){pushUndo();route.push(ll);redrawRoute();toast('Sentieri non disponibili ora: tratto in linea dritta');return}}
   const s=nearest(ll[0],ll[1],60);
-  if(!s){undo.push(route.length);route.push(ll);redrawRoute();toast('Nessun sentiero vicino: tratto in linea dritta');return}
+  if(!s){pushUndo();route.push(ll);redrawRoute();toast('Nessun sentiero vicino: tratto in linea dritta');return}
   const P=[+s.lat.toFixed(6),+s.lng.toFixed(6)];
-  undo.push(route.length);
+  pushUndo();
   if(!last){route=[P];redrawRoute();return}
   gOpt=PLAN_OPT;const s0=nearest(last[0],last[1],60);const seg=s0&&shortest(s0,s);
   if(seg){route=route.concat(seg.path.slice(1).map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]));redrawRoute()}
@@ -459,10 +462,13 @@ let route=store.get('mtb.route',[]);let elev=null;
 const routeLine=L.polyline(route,{color:'#e8590c',weight:5,opacity:.95}).addTo(map);
 const routePts=L.layerGroup().addTo(map);
 function routeLen(){return wayLen(route)}
-function redrawRoute(){routeLine.setLatLngs(route);routePts.clearLayers();addArrows(route,'#e8590c',routePts,arrEvery());if(route.length){L.circleMarker(route[0],{radius:7,color:'#fff',fillColor:'#2b9348',fillOpacity:1,weight:2}).addTo(routePts);L.circleMarker(route[route.length-1],{radius:7,color:'#fff',fillColor:'#c92a2a',fillOpacity:1,weight:2}).addTo(routePts)}store.set('mtb.route',route);elev=null;if(panel==='plan')renderPanel()}
-let undo=[];
+function redrawRoute(){if(typeof updChip==='function')setTimeout(updChip,0);routeLine.setLatLngs(route);routePts.clearLayers();addArrows(route,'#e8590c',routePts,arrEvery());if(route.length){L.circleMarker(route[0],{radius:7,color:'#fff',fillColor:'#2b9348',fillOpacity:1,weight:2}).addTo(routePts);L.circleMarker(route[route.length-1],{radius:7,color:'#fff',fillColor:'#c92a2a',fillOpacity:1,weight:2}).addTo(routePts)}store.set('mtb.route',route);elev=null;if(panel==='plan')renderPanel()}
+let undo=[],redo=[];
+function pushUndo(){undo.push(route.slice());if(undo.length>200)undo.shift();redo=[]}
+function undoStep(){if(!undo.length)return;redo.push(route.slice());route=undo.pop();redrawRoute()}
+function redoStep(){if(!redo.length)return;undo.push(route.slice());route=redo.pop();redrawRoute()}
 function addToRoute(ll){
-  undo.push(route.length);
+  pushUndo();
   if(!route.length)route=ll.slice();
   else{const end=route[route.length-1];const dA=map.distance(end,ll[0]),dB=map.distance(end,ll[ll.length-1]);route=route.concat(dB<dA?ll.slice().reverse():ll)}
   redrawRoute();toast('Tratto aggiunto · giro '+km(routeLen()));
@@ -991,8 +997,10 @@ addEventListener('online',()=>fbInit());
 
 /* ---------- PANNELLI ---------- */
 let panel=null,mode=null;
-function setMode(m){mode=m;const c=$('#modechip');if(!m){c.style.display='none';return}
-  $('#modetxt').textContent=m==='plan'?'Tocca la mappa o un sentiero per costruire il giro':'Tocca la mappa dove mettere la nota';c.style.display='block'}
+function setMode(m){mode=m;const c=$('#modechip');c.classList.toggle('on',!!m);if(!m)return;updChip()}
+function updChip(){if(!mode)return;const pl=mode==='plan';$('#mUndo').style.display=$('#mRedo').style.display=pl?'':'none';
+  if(pl){$('#mUndo').disabled=!undo.length;$('#mRedo').disabled=!redo.length}
+  $('#modetxt').textContent=pl?(route.length>1?'Giro '+km(routeLen()):'Tocca la mappa per iniziare'):'Tocca la mappa dove mettere la nota'}
 $('#modeoff').onclick=()=>setMode(null);
 map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode==='plan'){planClick(ll)}else if(mode==='note'){setMode(null);openNote(null,ll)}});
 const TITLES={group:'Comunità',trails:'Sentieri',maps:'Mappe e mappe storiche',plan:'Pianifica un giro',rec:'Le mie uscite',propose:'Giro proposto',track:'Uscita',notes:'Le mie note',more:'Altro',note:'Nota sul sentiero'};
@@ -1046,7 +1054,7 @@ function renderPanel(){
     <p class="muted">Tocca la mappa dove vuoi passare: il giro va da un punto all'altro seguendo i sentieri, preferendoli alle strade. Togli la spunta per tracciare a linea dritta.</p>
     <div class="stats"><div><b>${km(L0)}</b><span>distanza</span></div><div><b>${elev?'+'+Math.round(elev.up)+' m':'–'}</b><span>salita</span></div><div><b>${elev?'−'+Math.round(elev.dn)+' m':'–'}</b><span>discesa</span></div></div>
     ${profileSvg()}
-    <div class="row"><button class="btn" data-act="undo" ${undo.length?'':'disabled'}>Annulla</button><button class="btn" data-act="elev" ${route.length>1?'':'disabled'}>Calcola dislivello</button><button class="btn" data-act="reverse" ${route.length>1?'':'disabled'}>Inverti senso</button><button class="btn d" data-act="clear" ${route.length?'':'disabled'}>Svuota</button></div>
+    <div class="row"><button class="btn" data-act="undo" ${undo.length?'':'disabled'}>↶ Annulla</button><button class="btn" data-act="redo" ${redo.length?'':'disabled'}>↷ Rifai</button><button class="btn" data-act="elev" ${route.length>1?'':'disabled'}>Calcola dislivello</button><button class="btn" data-act="reverse" ${route.length>1?'':'disabled'}>Inverti senso</button><button class="btn d" data-act="clear" ${route.length?'':'disabled'}>Svuota</button></div>
     ${GG.user&&GG.gid?`<h3>Crea un segmento per il gruppo</h3><p class="muted" style="margin-top:0">Traccia solo il tratto (es. una discesa) nel senso giusto, dagli un nome e crealo: avrà la sua classifica dei tempi.</p><input type="text" id="segname" placeholder="Nome, es. Discesa del Colle di Tenda"><div class="row"><button class="btn" data-act="mkseg" ${route.length>1?'':'disabled'} style="border-color:#5f3dc4;color:#5f3dc4">Crea segmento</button></div>`:''}
     <h3>Salva il giro</h3><input type="text" id="rname" placeholder="Nome del giro, es. Anello forti del Tenda">
     <div class="row"><button class="btn p" data-act="saveroute" ${route.length>1?'':'disabled'}>Salva</button><button class="btn" data-act="gpxroute" ${route.length>1?'':'disabled'}>Esporta GPX</button></div>
@@ -1185,20 +1193,21 @@ function act(a,el){
     prop.busy=true;prop.res=null;prop.sel=null;propLayer.clearLayers();renderPanel();
     proposeLoops(st,prop.km,prop.maxG,prop.pref).then(r=>{prop.res=r;drawProposals()}).catch(e=>{gOpt=PLAN_OPT;toast(e.message);setStatus('Nessun giro trovato')}).finally(()=>{prop.busy=false;if(panel==='propose')renderPanel()})}
   else if(a==='selprop'){selectProp(i)}
-  else if(a==='useprop'){map.closePopup();prop.sel=null;const c=prop.res&&prop.res[i];if(!c)return;undo=[0];route=c.path.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);propLayer.clearLayers();redrawRoute();if(c.up!=null)elev=null;openPanel('plan');setMode('plan');calcElev();$('#rname')&&($('#rname').value='Anello verso '+c.dir)}
+  else if(a==='useprop'){map.closePopup();prop.sel=null;const c=prop.res&&prop.res[i];if(!c)return;pushUndo();route=c.path.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);propLayer.clearLayers();redrawRoute();if(c.up!=null)elev=null;openPanel('plan');setMode('plan');calcElev();$('#rname')&&($('#rname').value='Anello verso '+c.dir)}
   else if(a==='nudge'||a==='nudge0'){if(!alignKey)return;const o=offs[alignKey]||[0,0];
     offs[alignKey]=a==='nudge0'?[0,0]:[o[0]+(+el.dataset.dx)*alignStep,o[1]+(+el.dataset.dy)*alignStep];
     store.set('mtb.offs',offs);applyOffsets();const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
   else if(a==='step'){alignStep=+el.dataset.s;const sc=$('#body').scrollTop;renderPanel();$('#body').scrollTop=sc}
   else if(a==='addway'){const w=ways.get(+id);if(w){addToRoute(w.ll);map.closePopup()}}
   else if(a==='notehere'){const w=ways.get(+id);if(w){map.closePopup();openNote(null,w.ll[Math.floor(w.ll.length/2)])}}
-  else if(a==='undo'){const n=undo.pop();if(n!=null){route=route.slice(0,n);redrawRoute()}}
-  else if(a==='reverse'){route=route.slice().reverse();undo=[];redrawRoute();if(route.length>1)calcElev();toast('Senso di marcia invertito')}
-  else if(a==='clear'){route=[];undo=[];redrawRoute()}
+  else if(a==='undo')undoStep();
+  else if(a==='redo')redoStep();
+  else if(a==='reverse'){pushUndo();route=route.slice().reverse();redrawRoute();if(route.length>1)calcElev();toast('Senso di marcia invertito')}
+  else if(a==='clear'){pushUndo();route=[];redrawRoute()}
   else if(a==='elev')calcElev();
   else if(a==='saveroute'){const nm=($('#rname').value||'').trim()||'Giro del '+today();const rs=store.get('mtb.routes',[]);rs.unshift({id:'r'+Date.now(),name:nm,pts:route,date:today(),up:elev?Math.round(elev.up):null});store.set('mtb.routes',rs);toast('Giro salvato');renderPanel()}
   else if(a==='gpxroute')download(fname(($('#rname').value||'giro'))+'.gpx',gpx($('#rname').value||'Giro',route.map(p=>[p[0],p[1],null,null])),'application/gpx+xml');
-  else if(a==='loadroute'){const r=store.get('mtb.routes',[]).find(x=>x.id===id);if(r){route=r.pts.slice();undo=[];redrawRoute();map.fitBounds(routeLine.getBounds(),{padding:[30,30]})}}
+  else if(a==='loadroute'){const r=store.get('mtb.routes',[]).find(x=>x.id===id);if(r){pushUndo();route=r.pts.slice();redrawRoute();map.fitBounds(routeLine.getBounds(),{padding:[30,30]})}}
   else if(a==='delroute'){store.set('mtb.routes',store.get('mtb.routes',[]).filter(x=>x.id!==id));renderPanel()}
   else if(a==='startrec')startRec();
   else if(a==='stoprec')stopRec();
